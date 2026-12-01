@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""e2e_v1.2.0.py — Eat2Beat Sickness v1.2.0 browser end-to-end checks.
+
+Run:  python3 -m http.server 8765 &   (from the repo root)
+      python3 tests/e2e_v1.2.0.py [base_url]
+Needs: pip install playwright && playwright install chromium
+Open Food Facts is mocked with page.route, so no real network calls are made.
+"""
+import asyncio, json, sys
+from playwright.async_api import async_playwright
+
+BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
+VERSION = '1.2.0'
+fails = []
+
+def check(cond, msg):
+    print(('PASS ' if cond else 'FAIL ') + msg)
+    if not cond:
+        fails.append(msg)
+
+OFF_PRODUCT = {'status': 1, 'product': {'product_name': 'Test Hummus', 'brands': 'Acme',
+               'ingredients_text': 'Cooked chickpeas, tahini, extra virgin olive oil, garlic, lemon juice, salt, soy lecithin'}}
+
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch()
+        ctx = await b.new_context(viewport={'width': 390, 'height': 844}, service_workers='block')
+        pg = await ctx.new_page()
+        errs = []
+        pg.on('pageerror', lambda e: errs.append(str(e)))
+        pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
+        off_calls = []
+        async def off(route):
+            off_calls.append(route.request.url)
+            await route.fulfill(status=200, content_type='application/json', body=json.dumps(OFF_PRODUCT),
+                                headers={'access-control-allow-origin': '*'})
+        await pg.route('https://world.openfoodfacts.org/**', off)
+        # Pin the clock to 16:00 so the "missing today" nudge (default 15:00) shows.
+        await pg.add_init_script("""(() => { const R = Date, fixed = new R(); fixed.setHours(16, 0, 0, 0);
+          const off = fixed.getTime() - R.now();
+          class D extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } }
+          window.Date = D; })();""")
+
+        await pg.goto(BASE + '#today', wait_until='networkidle')
+        check((await pg.inner_text('#app-version')) == 'v' + VERSION, 'version badge')
+
+        # --- Nudge + quick add
+        nudge = pg.locator('.nudge')
+        check(await nudge.count() == 1, 'missing-today nudge shown after nudge hour')
+        await nudge.locator('.quick-add').first.click()
+        check(await pg.locator('.meal.has').count() == 1, 'quick add logs a food')
+
+        # --- Fast picker: rows are reused, recent section appears next time
+        await pg.locator('.meal').nth(0).locator('.btn.primary').click()
+        await pg.wait_for_selector('#sheet[open]')
+        n_rows = await pg.locator('#sheet .food-row').count()
+        handle = await pg.locator('#sheet .food-row').nth(3).element_handle()
+        await pg.locator('#sheet .food-row').nth(3).click()
+        same = await pg.evaluate('(el) => el.isConnected && el.classList.contains("selected")', handle)
+        check(same, 'picker toggles row in place (no rebuild)')
+        await pg.fill('#sheet input[type=search]', 'blueb')
+        await pg.wait_for_timeout(100)
+        check(await pg.locator('#sheet .list[role=list] .food-row').count() == 1, 'picker search filters')
+        await pg.locator('#sheet .list[role=list] .food-row').first.click()
+        await pg.locator('#sheet .sticky-bottom .btn').click()
+        await pg.wait_for_function('!document.getElementById("sheet").open')
+        await pg.locator('.meal').nth(1).locator('.btn.primary').click()
+        await pg.wait_for_selector('#sheet[open]')
+        check(await pg.locator('#sheet .pick-sec h3', has_text='Recent').count() == 1, 'recent foods section')
+        check(n_rows >= 169, f'picker lists all foods ({n_rows})')
+        await pg.keyboard.press('Escape')
+        await pg.wait_for_function('!document.getElementById("sheet").open')
+
+        # --- Finish my day
+        await pg.locator('.plan-btn').click()
+        await pg.locator('.plan .btn.primary').click()
+        check('complete' in (await pg.get_attribute('.score', 'class')), 'finish-my-day completes 5x5x5')
+        check(await pg.locator('.variety').count() == 1, 'weekly variety card')
+
+        # --- Template from a meal
+        await pg.locator('.meal').nth(0).locator('button[aria-label^="Save as template"]').click()
+        await pg.fill('#sheet input.search', 'My breakfast')
+        await pg.keyboard.press('Enter')
+        await pg.wait_for_function('!document.getElementById("sheet").open')
+
+        # --- Plan tab: week, grocery, templates, recipes
+        await pg.goto(BASE + '#plan')
+        await pg.locator('.card .btn.primary').first.click()
+        check(await pg.locator('.day-plan').count() == 7, 'week plan has 7 days')
+        await pg.locator('.segmented button').nth(1).click()
+        aisles = await pg.locator('.stack > .card h3').all_inner_texts()
+        check(len(aisles) >= 4, f'grocery grouped by aisle ({len(aisles)} groups)')
+        await pg.locator('.check-row input').first.check()
+        await pg.fill('input[placeholder="Add an item"]', 'Paper towels')
+        await pg.keyboard.press('Enter')
+        check(await pg.locator('.extra-row').count() == 1, 'grocery extra item added')
+        await pg.locator('.segmented button').nth(2).click()
+        check(await pg.locator('h3', has_text='My breakfast').count() == 1, 'template listed')
+        await pg.locator('.segmented button').nth(3).click()
+        n_rec = await pg.locator('.recipe-card').count()
+        check(n_rec >= 20, f'recipe matcher lists recipes ({n_rec})')
+        await pg.locator('.recipe-card').first.click()
+        await pg.wait_for_selector('#sheet[open]')
+        check(await pg.locator('#sheet ol li').count() >= 2, 'recipe sheet shows steps')
+        await pg.keyboard.press('Escape')
+
+        # --- Prevent: family history -> focus + weekly summary
+        await pg.goto(BASE + '#prevent')
+        await pg.locator('.chip.ill').first.click()
+        check(await pg.locator('.risk-row').count() == 1, 'risk summary for family-history condition')
+        check(await pg.locator('.ill-card.focus').count() >= 1, 'family history auto-sets focus')
+
+        # --- More: household, insights, report, reminders
+        await pg.goto(BASE + '#more')
+        check(await pg.locator('.heatmap .hm-cell.l5').count() >= 1, 'heatmap marks a full day')
+        await pg.locator('button', has_text='Add person').click()
+        await pg.fill('#sheet input.search', 'Sam')
+        await pg.keyboard.press('Enter')
+        await pg.wait_for_function('!document.getElementById("sheet").open')
+        check(await pg.is_visible('#profile-btn'), 'profile switcher appears with 2 people')
+        await pg.goto(BASE + '#today')
+        check(await pg.locator('.meal.has').count() == 0, 'new profile has its own empty log')
+        await pg.click('#profile-btn')
+        await pg.locator('#sheet .row').first.click()
+        await pg.wait_for_function('!document.getElementById("sheet").open')
+        n_has = await pg.locator('.meal.has').count()
+        check(n_has >= 3, f'switching back restores log ({n_has} meals, active={await pg.evaluate("JSON.parse(localStorage.getItem(\'e2b.v2\')).active")}, title={await pg.inner_text("#view-title")})')
+        await pg.goto(BASE + '#more')
+        async with pg.expect_download() as dl:
+            await pg.locator('button', has_text='Add 5 daily reminders').click()
+        ics = open(await (await dl.value).path(), encoding='utf-8').read()
+        check(ics.count('BEGIN:VEVENT') == 5 and 'RRULE:FREQ=DAILY' in ics and 'BEGIN:VALARM' in ics, 'ICS has 5 daily alarms')
+        async with pg.expect_download() as dl:
+            await pg.locator('button', has_text='Download').click()
+        rep = open(await (await dl.value).path(), encoding='utf-8').read()
+        check('<script' not in rep and 'Coverage by defense system' in rep, 'doctor report HTML is static and complete')
+        async with pg.expect_download() as dl:
+            await pg.locator('button', has_text='Export backup').click()
+        bk = json.load(open(await (await dl.value).path(), encoding='utf-8'))
+        check(bk['store']['schema'] == 2 and len(bk['store']['order']) == 2, 'backup contains household store')
+
+        # --- Scanner: pasted label + mocked barcode lookup
+        await pg.goto(BASE + '#foods')
+        await pg.locator('.scan-btn').click()
+        await pg.fill('#sheet textarea', 'Ingredients: rolled oats, walnuts, dried blueberries, cinnamon, sunflower lecithin')
+        await pg.locator('#sheet button', has_text='Match foods').click()
+        names = await pg.locator('#sheet .scan-results .row-title').all_inner_texts()
+        check(len(names) == 4, f'label matcher found oats/walnuts/blueberries/cinnamon ({names})')
+        await pg.fill('#sheet input[inputmode=numeric]', '3017620422003')
+        await pg.locator('#sheet button', has_text='Look up').click()
+        await pg.wait_for_selector('#sheet .scan-results h3:has-text("Test Hummus")')
+        names = await pg.locator('#sheet .scan-results .row-title').all_inner_texts()
+        check(len(off_calls) == 1 and 'fields=' in off_calls[0], 'barcode lookup hits Open Food Facts once')
+        check(not any('Soy' in n for n in names) and len(names) >= 4, f'barcode ingredients matched, lecithin ignored ({names})')
+        await pg.locator('#sheet button', has_text='Add selected').click()
+
+        # --- Language switch
+        await pg.goto(BASE + '#more')
+        await pg.locator('select[aria-label="Language"]').select_option('es')
+        await pg.wait_for_function('document.documentElement.lang === "es" && document.querySelector(".view")')
+        await pg.goto(BASE + '#today')
+        check((await pg.inner_text('.tabbar')).find('Alimentos') != -1, 'Spanish UI')
+        await pg.goto(BASE + '#prevent')
+        check(await pg.locator('.ill-name', has_text='Cáncer').count() == 1, 'Spanish illness names')
+        await pg.goto(BASE + '#more')
+        await pg.locator('select[aria-label="Idioma"]').select_option('zh')
+        await pg.wait_for_function('document.documentElement.lang === "zh-CN" && document.querySelector(".view")')
+        await pg.goto(BASE + '#foods')
+        await pg.fill('input[type=search]', '西兰花')
+        await pg.wait_for_timeout(150)
+        check(await pg.locator('.food-row', has_text='西兰花').count() >= 1, 'Chinese UI + CJK search')
+        check(await pg.evaluate('document.documentElement.lang') == 'zh-CN', 'html lang follows locale')
+
+        check(not errs, 'no console/page errors ' + ('' if not errs else str(errs[:5])))
+        await b.close()
+    print(f"\n{'ALL PASSED' if not fails else str(len(fails)) + ' FAILED'}")
+    sys.exit(1 if fails else 0)
+
+asyncio.run(main())

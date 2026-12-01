@@ -19,6 +19,7 @@
   "shortcuts": [
     { "name": "Today", "url": "./#today" },
     { "name": "Foods", "url": "./#foods" },
-    { "name": "Prevent illness", "url": "./#illness" }
+    { "name": "Plan & grocery list", "url": "./#plan" },
+    { "name": "Prevent illness", "url": "./#prevent" }
   ]
 }

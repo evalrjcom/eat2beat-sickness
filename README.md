@@ -1,42 +1,69 @@
-# Eat2Beat Sickness v1.0.0
+# Eat2Beat Sickness v1.2.0
 
-A mobile web app for **Dr. William W. Li's 5×5×5 framework** from *Eat to Beat Disease* (2019). It has 169 foods, 5 health defense systems and 13 preventable illnesses, linked to each other. You can install it on your phone, and it works offline.
+[![tests](https://github.com/evalrjcom/eat2beat-sickness/actions/workflows/test.yml/badge.svg)](https://github.com/evalrjcom/eat2beat-sickness/actions/workflows/test.yml)
+
+A mobile web app for **Dr. William W. Li's 5×5×5 framework** from *Eat to Beat Disease* (2019). It links 169 foods, 5 health defense systems, 13 preventable illnesses and 24 recipes. You can install it on your phone, and it works offline. Available in English, Spanish and Chinese.
 
 > **5 defense systems × 5 foods a day × 5 meals & snacks**: Angiogenesis · Regeneration · Microbiome · DNA Protection · Immunity
 
 ## Features
-- **Today**: log foods into breakfast, two snacks, lunch and dinner. Live 5×5×5 meters show foods eaten, systems covered and meals used. Also: streaks, and day-by-day history navigation.
-- **Plan my day**: builds a complete 5×5×5 day automatically. It prefers your favorites and your illness focus areas. It never auto-suggests alcohol, and Shuffle gives you variety.
-- **Foods**: 169 foods. Search them, filter by system (AND logic) and category, or sort by "most systems". "Grand slam" badges mark foods that support 4–5 systems.
-- **Prevent**: 13 preventable conditions (cancer, heart disease, stroke, type 2 diabetes, obesity, dementia, vision loss, autoimmune disease, infections, digestive disorders, mood, premature aging, poor circulation/wound healing). Each one shows its defense systems, key foods with short evidence notes, more supporting foods, and lifestyle habits. Add a condition to your focus to tune the planner.
-- **Systems**: each defense system explained, including what happens when it runs too hot or too weak.
-- **Safety cautions (⚠︎)**: warnings on foods that can interact with medicines or carry risks. Covers warfarin/vitamin K, grapefruit–drug interactions, mercury, alcohol, licorice, raw sprouts, caffeine and turmeric supplements.
-- **Private by design**: data stays in `localStorage` on your device. There are no accounts, analytics or third-party requests. JSON export/import lets you back up or move phones.
-- **PWA**: installable, offline-first service worker, light/dark mode, safe-area aware, 44px touch targets, screen-reader labels.
+- **Today:** log foods into five meals and snacks, with live 5×5×5 meters and streaks.
+  - **Fast picker:** templates and your 10 most recent foods come first; rows are reused instead of rebuilt.
+  - **Finish my day:** suggests only what's missing.
+  - **Weekly variety score:** different plant foods in the last 7 days, toward 30.
+  - **"Missing today" nudge:** from mid-afternoon, names the systems you haven't covered and offers three one-tap foods.
+- **Foods:** search across 169 foods in any of the three languages, filter by system and category, and see "grand slam" foods that support 4–5 systems.
+  - **Barcode / label scanning:** Android Chrome reads barcodes from the camera or a photo; any phone can type the digits or paste an ingredient list. Products are looked up on Open Food Facts, sending only the barcode, and ingredients are matched to the food list on the device.
+- **Plan:**
+  - **Week plan:** 7 complete days that rotate foods.
+  - **Grocery list:** grouped by aisle, with check-off, extra items, a share button, and a household-wide option.
+  - **Meal templates:** log a saved meal in one tap.
+  - **Recipe matcher:** recipes covering 3 or more systems, filterable by your favorites and by meal.
+- **Prevent:**
+  - **Risk profile:** family-history conditions automatically become focus areas, each with a weekly summary.
+  - Plus the 13 conditions and the 5 defense systems explained.
+- **More:**
+  - **Household:** up to 8 profiles, with shared templates and grocery list.
+  - **Insights:** current and best streak, a month heatmap and per-system coverage.
+  - **Doctor report:** a 30/90-day summary to print as PDF or download.
+  - **Reminders:** five daily alarms through a calendar file, plus in-app alerts.
+  - **Language**, **backup / restore**, **install**.
+- **Safety cautions (⚠︎):** warfarin/vitamin K, grapefruit interactions, mercury, alcohol, licorice, iodine, raw sprouts, caffeine and turmeric supplements.
+- **Private by design:** data stays on the device. No accounts and no analytics. Strict CSP. The only outside request is the Open Food Facts lookup, and only when you ask for one.
 
 ## Run / deploy
 It's a static site with no build step and no dependencies.
 
 ```bash
-python3 -m http.server 8080        # then open http://localhost:8080 on your phone/LAN
-node tests/validate_v1.0.0.mjs     # data + logic tests (Node 18+)
+python3 -m http.server 8080          # open http://localhost:8080
+node tests/validate_v1.2.0.mjs       # unit tests (Node 18+)
+python3 tests/e2e_v1.2.0.py http://localhost:8080/   # browser tests (Playwright)
 ```
 
-**GitHub Pages:** go to Settings → Pages → *Deploy from branch* → `main` / root. The app will be live at `https://evalrjcom.github.io/eat2beat-sickness/`. `.nojekyll` is included.
+**GitHub Pages:** go to Settings → Pages → *Deploy from branch* → `main` / root. The app will be live at `https://evalrjcom.github.io/eat2beat-sickness/`.
+
+**CI:** `.github/workflows/test.yml` runs the unit tests in 5 time zones and the browser tests on every push and pull request. To block merges on failure, turn on branch protection: Settings → Branches → `main` → *Require status checks to pass*.
 
 ## Layout
 | File | Purpose |
 |---|---|
 | `index.html` | App shell, strict CSP |
-| `css/eat2beat_v1.0.0.css` | Mobile-first styles |
-| `js/eat2beat-data_v1.0.0.js` | Foods, systems, illnesses, cautions |
-| `js/eat2beat-core_v1.0.0.js` | Pure logic: dates, scoring, streaks, planner, state validation |
-| `js/eat2beat_v1.0.0.js` | UI |
-| `sw.js` | Offline cache (unversioned filename, versioned cache) |
-| `tests/validate_v1.0.0.mjs` | Test suite |
-| `docs/USER_GUIDE_v1.0.0.md`, `docs/DEVELOPER_GUIDE_v1.0.0.md` | Guides |
+| `css/eat2beat_v1.2.0.css` | Mobile-first styles plus print styles for the doctor report |
+| `js/eat2beat-i18n_v1.2.0.js` | UI strings (English built in) |
+| `js/eat2beat-data_v1.2.0.js` | Systems, illnesses, cautions, aisles; builds the dataset from the JSON files |
+| `js/eat2beat-core_v1.2.0.js` | Pure logic: store and migration, scoring, planner, week plan, grocery, recipes, insights, label matching, calendar export |
+| `js/eat2beat_v1.2.0.js` | UI |
+| `data/foods_v1.2.0.json`, `data/recipes_v1.2.0.json` | Food list and recipes, loaded on demand and cached offline |
+| `data/i18n_es_v1.2.0.json`, `data/i18n_zh_v1.2.0.json` | Spanish and Chinese (generated by `tools/i18n/build_i18n_v1.2.0.py`) |
+| `sw.js` | Offline cache and notification clicks |
+| `tests/validate_v1.2.0.mjs`, `tests/e2e_v1.2.0.py` | Unit and browser tests |
+| `docs/USER_GUIDE_v1.2.0.md`, `docs/DEVELOPER_GUIDE_v1.2.0.md` | Guides |
+
+## Known limits
+- **Reminders:** a static web app can't schedule notifications reliably without a push server, so the calendar file is the dependable option. In-app alerts only fire while the app is open or was used recently.
+- **Live barcode scanning** needs `BarcodeDetector`, which Android Chrome supports and iPhone Safari does not. On iPhone, type the barcode or paste the ingredients.
 
 ## Disclaimer
-This is an independent educational project. It is not affiliated with or endorsed by Dr. Li or his publishers. The food-to-system tags summarize his framework and public talks, and all wording here is original. See the book for the full evidence. **This app is not medical advice.** Talk to your clinician before major diet changes, especially if you are pregnant, take blood thinners or other medicines, or manage a chronic condition.
+This is an independent educational project. It is not affiliated with or endorsed by Dr. Li or his publishers. The food-to-system tags summarize his framework and public talks; all wording and recipes here are original. **This app is not medical advice.** Talk to your clinician before major diet changes, especially if you are pregnant, take blood thinners or other medicines, or manage a chronic condition. Product data comes from [Open Food Facts](https://world.openfoodfacts.org) (ODbL).
 
 See [CHANGELOG.md](CHANGELOG.md).

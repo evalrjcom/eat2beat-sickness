@@ -1,0 +1,321 @@
+// validate_v1.2.0.mjs — Eat2Beat Sickness v1.2.0 test suite.
+// Run: node tests/validate_v1.2.0.mjs   (Node 18+, no dependencies)
+// [v1.2.0] Loads the data/core factories with the on-demand JSON files, and covers
+// the new features: store migration, variety, nudges, week plans, grocery, recipes,
+// insights, risk summaries, label matching, calendar export and i18n coverage.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+
+const VERSION = '1.2.0';
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const read = (f) => readFileSync(join(root, f), 'utf8');
+const json = (f) => JSON.parse(read(f));
+const ctx = vm.createContext({});
+for (const f of [`js/eat2beat-i18n_v${VERSION}.js`, `js/eat2beat-data_v${VERSION}.js`, `js/eat2beat-core_v${VERSION}.js`]) {
+  vm.runInContext(read(f), ctx, { filename: f });
+}
+const FOODS = json(`data/foods_v${VERSION}.json`), RECIPES = json(`data/recipes_v${VERSION}.json`);
+const LOC = { es: json(`data/i18n_es_v${VERSION}.json`), zh: json(`data/i18n_zh_v${VERSION}.json`) };
+const make = (loc) => { const D = ctx.E2B_DATA_FACTORY.build(FOODS, RECIPES, loc); return [D, ctx.E2B_CORE_FACTORY(D)]; };
+const [D, C] = make(null);
+let passed = 0, failed = 0;
+// [v1.2.0] Run every test and report all failures (CI exits non-zero if any fail).
+const test = (name, fn) => {
+  try { fn(); passed++; console.log('  ✓', name); }
+  catch (e) { failed++; console.log('  ✗', name, '\n     ', e.message.split('\n').slice(0, 8).join('\n      ')); }
+};
+// vm-context arrays have a different Array.prototype, so compare plain JSON copies.
+const deq = (a, b, msg) => assert.deepEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), msg);
+const lcg = (seed) => () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+const FULL = { b: ['blueberries'], s1: ['walnuts'], l: ['salmon'], s2: ['dark-chocolate'], d: ['broccoli'] };
+
+console.log(`Eat2Beat v${VERSION} tests (TZ=${process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone})`);
+
+test('version strings agree across files; sw precaches every asset', () => {
+  assert.equal(D.VERSION, VERSION);
+  for (const f of [FOODS, RECIPES, LOC.es, LOC.zh]) assert.equal(f.version, VERSION);
+  const files = ['index.html', 'sw.js', `js/eat2beat_v${VERSION}.js`, `js/eat2beat-core_v${VERSION}.js`, `js/eat2beat-i18n_v${VERSION}.js`,
+    `css/eat2beat_v${VERSION}.css`, `docs/USER_GUIDE_v${VERSION}.md`, `docs/DEVELOPER_GUIDE_v${VERSION}.md`, 'README.md', 'CHANGELOG.md'];
+  for (const f of files) assert.ok(read(f).includes(VERSION), f + ' missing version');
+  for (const f of ['index.html', 'sw.js', `js/eat2beat_v${VERSION}.js`, 'README.md']) {
+    assert.ok(!/_v1\.[01]\.0\.(js|css|json|md)/.test(read(f)), f + ' references a stale versioned file');
+  }
+  const sw = read('sw.js'), html = read('index.html'), app = read(`js/eat2beat_v${VERSION}.js`);
+  for (const m of html.matchAll(/(?:src|href)="((?:js|css|data)\/[^"]+)"/g)) assert.ok(sw.includes('./' + m[1]), 'sw.js does not precache ' + m[1]);
+  for (const m of app.matchAll(/'(data\/[^']+\.json)'/g)) assert.ok(sw.includes('./' + m[1]), 'sw.js does not precache ' + m[1]);
+  for (const l of ['es', 'zh']) assert.ok(sw.includes(`./data/i18n_${l}_v${VERSION}.json`));
+  for (const m of sw.matchAll(/'\.\/([^']+\.(?:js|css|png|svg|webmanifest|html|json))'/g)) read(m[1]); // every precached file exists
+});
+
+test('CSP stays strict; only Open Food Facts is allowed off-origin', () => {
+  const csp = read('index.html').match(/Content-Security-Policy" content="([^"]+)"/)[1];
+  assert.match(csp, /script-src 'self';/);
+  assert.match(csp, /connect-src 'self' https:\/\/world\.openfoodfacts\.org;/);
+  assert.ok(!/unsafe-inline|unsafe-eval/.test(csp));
+  const app = read(`js/eat2beat_v${VERSION}.js`);
+  assert.ok(!/innerHTML\s*=|insertAdjacentHTML|document\.write|eval\(|new Function/.test(app), 'no HTML-string sinks in UI');
+});
+
+test('food ids unique, fields valid; data factory rejects bad rows', () => {
+  const ids = new Set();
+  for (const f of D.FOODS) {
+    assert.match(f.id, /^[a-z0-9-]+$/);
+    assert.ok(!ids.has(f.id), 'duplicate ' + f.id); ids.add(f.id);
+    assert.ok(D.CATEGORIES[f.cat] && D.AISLES[f.aisle], f.id);
+    assert.equal(new Set(f.sys).size, f.sys.length, 'dup system in ' + f.id);
+    for (const c of f.cautions) assert.ok(D.CAUTIONS[c], 'bad caution ' + c);
+  }
+  assert.equal(D.FOODS.length, FOODS.rows.length);
+  assert.ok(D.FOODS.length >= 150);
+  const bad = { rows: [['ok-food', 'Ok', 'fruit', 'AD', '', [], []], ['<x>', 'X', 'fruit', 'A'], ['y', 'Y', 'nope', 'A'], ['z', 'Z', 'fruit', 'Q'], ['ok-food', 'Dup', 'fruit', 'A'], 'junk'] };
+  deq(ctx.E2B_DATA_FACTORY.build(bad, null, null).FOODS.map((f) => f.id), ['ok-food']);
+  assert.throws(() => ctx.E2B_DATA_FACTORY.build(null, null, null));
+});
+
+test('every system and occasion is reachable; illness key foods resolve', () => {
+  for (const s of D.SYSTEM_ORDER) assert.ok(D.FOODS.filter((f) => f.sys.includes(s)).length >= 10, s);
+  for (const o of C.OCC_IDS) assert.ok(D.FOODS.some((f) => C.fitsFor(f).includes(o)), o);
+  for (const ill of D.ILLNESSES) {
+    for (const [id] of ill.keyFoods) assert.ok(C.FOOD_BY_ID.has(id), ill.id + ' -> ' + id);
+    assert.ok(C.foodsForIllness(ill, 12).length > 0);
+  }
+});
+
+test('date helpers are local, rollover- and DST-safe', () => {
+  assert.equal(C.addDays('2026-03-08', 1), '2026-03-09');
+  assert.equal(C.addDays('2026-11-01', 1), '2026-11-02');
+  assert.equal(C.addDays('2026-03-29', 1), '2026-03-30'); // EU DST start
+  assert.equal(C.addDays('2024-02-28', 1), '2024-02-29');
+  assert.equal(C.addDays('2026-12-31', 1), '2027-01-01');
+  assert.equal(C.addDays('2027-01-01', -1), '2026-12-31');
+  for (let k = '2026-01-01', i = 0; i < 400; i++) { const n = C.addDays(k, 1); assert.equal(C.addDays(n, -1), k); k = n; }
+  assert.equal(C.parseKey('2026-02-31'), null);
+  assert.equal(C.parseKey('__proto__'), null);
+  assert.equal(C.todayKey(), C.keyOf(new Date()));
+});
+
+test('planner always yields a complete 5x5x5 day (incl. partial days)', () => {
+  const rand = lcg(42);
+  for (const base of [{}, { favorites: ['walnuts', 'salmon', 'coffee'] }, { focus: ['cancer', 'heart'] }, { favorites: ['beer'], focus: ['mood'] }, { avoidCautions: true }]) {
+    for (let i = 0; i < 200; i++) {
+      const slots = C.planDay({ ...base, rand });
+      assert.ok(C.scoreDay(slots).complete, 'incomplete plan ' + JSON.stringify(slots));
+      const all = Object.values(slots).flat();
+      assert.equal(new Set(all).size, all.length, 'duplicate food in plan');
+      if (!(base.favorites || []).includes('beer')) assert.ok(!all.includes('beer') && !all.includes('red-wine'), 'alcohol auto-suggested');
+      for (const o of C.OCC_IDS) for (const id of slots[o]) assert.ok(C.fitsFor(C.FOOD_BY_ID.get(id)).includes(o), id + ' misplaced');
+    }
+  }
+  const ids = D.FOODS.map((f) => f.id);
+  for (let i = 0; i < 500; i++) {
+    const existing = C.emptyDay();
+    for (let j = 0, n = Math.floor(rand() * 7); j < n; j++) {
+      const o = C.OCC_IDS[Math.floor(rand() * 5)], id = ids[Math.floor(rand() * ids.length)];
+      if (!existing[o].includes(id)) existing[o].push(id);
+    }
+    const add = C.planDay({ existing, rand });
+    const merged = C.emptyDay();
+    for (const o of C.OCC_IDS) merged[o] = [...existing[o], ...add[o]];
+    assert.ok(C.scoreDay(merged).complete);
+    const before = new Set(Object.values(existing).flat());
+    for (const id of Object.values(add).flat()) assert.ok(!before.has(id), 're-suggested ' + id);
+  }
+  assert.equal(Object.values(C.planDay({ existing: FULL })).flat().length, 0);
+});
+
+test('week plan: 7 complete days, calendar-correct keys, rotates foods', () => {
+  for (const start of ['2026-03-05', '2026-10-28', '2026-12-29']) {
+    const w = C.planWeek({ start, rand: lcg(3) });
+    const keys = Object.keys(w.days).sort();
+    assert.equal(keys.length, 7);
+    assert.equal(keys[0], start);
+    assert.equal(keys[6], C.addDays(start, 6));
+    for (const k of keys) assert.ok(C.scoreDay(w.days[k]).complete, k);
+    assert.ok(C.weekFoodIds(w).size >= 20, 'week should rotate foods, got ' + C.weekFoodIds(w).size);
+  }
+  // Logged days count: a fully logged first day is kept, not re-planned.
+  const w = C.planWeek({ start: '2026-12-01', log: { '2026-12-01': FULL }, rand: lcg(5) });
+  assert.ok(C.scoreDay(w.days['2026-12-01']).complete);
+});
+
+test('weekly variety, recents and nudges', () => {
+  const log = { '2026-11-25': FULL, '2026-11-30': { b: ['oats', 'kefir'], d: ['kale', 'salmon'] }, '2026-12-01': { l: ['lentils', 'kale'] } };
+  const v = C.weeklyVariety(log, '2026-12-01');
+  // plants: blueberries walnuts dark-chocolate broccoli oats kale lentils (salmon/kefir are animal foods)
+  assert.equal(v.plants, 7);
+  assert.equal(v.foods, 9);
+  assert.equal(v.target, 30);
+  assert.equal(C.weeklyVariety(log, '2026-12-10').foods, 0);
+  deq(C.recentFoods(log, '2026-12-01', 4), ['kale', 'lentils', 'salmon', 'kefir']);
+  assert.equal(C.recentFoods({}, '2026-12-01', 10).length, 0);
+  const day = { b: ['salmon'] }; // salmon covers A R D only? check missing via core
+  const miss = new Set(C.missingSystems(day));
+  const picks = C.nudgeFoods(day, ['green-tea'], 3);
+  assert.ok(picks.length > 0 && picks.length <= 3);
+  const cover = new Set(); picks.forEach((id) => C.FOOD_BY_ID.get(id).sys.forEach((s) => cover.add(s)));
+  for (const s of miss) assert.ok(cover.has(s), 'nudge leaves ' + s + ' uncovered');
+  assert.ok(!picks.includes('salmon') && !picks.some((id) => C.FOOD_BY_ID.get(id).cautions.includes('alcohol')));
+  deq(C.nudgeFoods(FULL, [], 3), []);
+  deq([0, 9, 10, 12, 14, 17, 23].map(C.occasionForHour), ['b', 'b', 's1', 'l', 's2', 'd', 'd']);
+});
+
+test('grocery groups by aisle in store order', () => {
+  const g = C.groceryGroups(['salmon', 'kale', 'sourdough', 'tofu', 'green-tea', 'bogus', 'apples']);
+  deq(g.map((x) => x.aisle), ['produce', 'bakery', 'seafood', 'dairy', 'spices']);
+  deq(g[0].foods.map((f) => f.id), ['apples', 'kale']);
+  deq(C.groceryGroups([]), []);
+});
+
+test('recipes: valid ingredients, >=3 systems, favorites ranked first', () => {
+  assert.ok(D.RECIPES.length >= 20);
+  for (const r of D.RECIPES) {
+    assert.ok(r.ingredients.every((id) => C.FOOD_BY_ID.has(id)), r.id);
+    assert.ok(r.steps.length >= 1 && r.minutes > 0, r.id);
+  }
+  const all = C.matchRecipes({ minSystems: 3 });
+  assert.ok(all.every((x) => x.systems.length >= 3));
+  const fav = C.matchRecipes({ favorites: ['salmon'], onlyFav: true });
+  assert.ok(fav.length >= 1 && fav.every((x) => x.favHits.includes('salmon')));
+  assert.ok(C.matchRecipes({ occ: 'b' }).every((x) => x.recipe.occ.includes('b')));
+});
+
+test('store: v1 migration, sanitising hostile input, caps', () => {
+  const v1 = { favorites: ['walnuts'], focus: ['cancer'], log: { '2026-11-30': FULL } };
+  const s = C.sanitizeStore(v1);
+  assert.equal(s.schema, 2);
+  deq([...s.order], ['p1']);
+  deq([...s.profiles.p1.favorites], ['walnuts']);
+  assert.ok(C.scoreDay(s.profiles.p1.log['2026-11-30']).complete);
+  const hostile = JSON.parse(`{"schema":2,"active":"nope","order":["p1","__proto__","p1","p2"],
+    "profiles":{"__proto__":{"x":1},"p1":{"name":"<b>A</b>${'x'.repeat(100)}","favorites":["walnuts","walnuts","<img>",5],"family":["heart","bad"],
+      "log":{"2026-02-31":{"b":["walnuts"]},"2026-11-30":{"b":["walnuts","bogus"],"d":"str"}},"week":{"start":"bad","days":{}}},
+      "p2":{"name":"B"}},
+    "shared":{"templates":[{"id":"t1","name":"T","foods":["salmon","bogus"]},{"id":"bad id","name":"X","foods":["salmon"]},{"id":"t2","name":"","foods":[]}],
+      "grocery":{"checked":["kale","nope"],"extra":[{"id":"x1","text":"Paper","done":true},{"id":"x3","text":"Foil","done":1},{"id":"x2","text":""}],"scope":"weird"}},
+    "settings":{"lang":"fr","nudgeHour":99,"reminders":{"enabled":"yes","times":{"b":"25:00","d":"19:15"}}}}`);
+  const h = C.sanitizeStore(hostile);
+  deq([...h.order], ['p1', 'p2']);
+  assert.equal(h.active, 'p1');
+  assert.ok(h.profiles.p1.name.length <= 24); // names render via textContent, so length is the only constraint
+  deq([...h.profiles.p1.favorites], ['walnuts']);
+  deq([...h.profiles.p1.family], ['heart']);
+  deq(Object.keys(h.profiles.p1.log), ['2026-11-30']);
+  assert.equal(h.profiles.p1.week, null);
+  deq(h.shared.templates.map((t) => [t.id, [...t.foods]]), [['t1', ['salmon']]]);
+  deq([...h.shared.grocery.checked], ['kale']);
+  deq(h.shared.grocery.extra.map((x) => [x.id, x.done]), [['x1', true], ['x3', false]]); // only a real boolean counts
+  assert.equal(h.shared.grocery.scope, 'me');
+  assert.equal(h.settings.lang, 'en');
+  assert.ok(h.settings.nudgeHour >= 0 && h.settings.nudgeHour <= 23);
+  assert.equal(h.settings.reminders.enabled, false);
+  assert.equal(h.settings.reminders.times.b, C.DEFAULT_TIMES.b);
+  assert.equal(h.settings.reminders.times.d, '19:15');
+  assert.equal(({}).x, undefined, 'prototype polluted');
+  for (const bad of [null, 1, 'x', [], { profiles: [] }]) assert.equal(C.sanitizeStore(bad).order.length, 1);
+  const many = { schema: 2, order: [], profiles: {} };
+  for (let i = 0; i < 20; i++) { many.order.push('p' + i); many.profiles['p' + i] = { name: 'P' + i }; }
+  assert.equal(C.sanitizeStore(many).order.length, C.MAX_PROFILES);
+  const big = { log: {} };
+  for (let i = 0; i < 1000; i++) big.log[C.addDays('2020-01-01', i)] = { b: ['walnuts'] };
+  assert.equal(Object.keys(C.sanitizeStore(big).profiles.p1.log).length, C.MAX_DAYS);
+  deq(C.effectiveFocus({ focus: ['cancer'], family: ['heart', 'cancer'] }).sort(), ['cancer', 'heart']);
+});
+
+test('scoreDay, streak, bestStreak', () => {
+  assert.ok(C.scoreDay(FULL).complete);
+  assert.ok(!C.scoreDay({ b: ['walnuts', 'salmon', 'coffee', 'oats', 'kale'] }).complete);
+  const log = { '2026-11-28': FULL, '2026-11-29': FULL, '2026-11-30': FULL, '2026-11-20': FULL, '2026-11-21': FULL };
+  assert.equal(C.streak(log, '2026-11-30'), 3);
+  assert.equal(C.streak(log, '2026-12-01'), 3);
+  assert.equal(C.streak(log, '2026-12-02'), 0);
+  assert.equal(C.bestStreak(log), 3);
+  assert.equal(C.bestStreak({ '2026-12-31': FULL, '2027-01-01': FULL }), 2);
+});
+
+test('insights: month grid, range stats, risk summary', () => {
+  const g = C.monthGrid({ '2026-12-01': FULL }, 2026, 11); // Dec 2026 starts on Tuesday
+  assert.equal(g.length % 7, 0);
+  assert.equal(g[0], null);
+  assert.equal(g[1].key, '2026-12-01');
+  assert.ok(g[1].complete && g[1].systems === 5);
+  assert.equal(g.filter(Boolean).length, 31);
+  assert.equal(C.monthGrid({}, 2026, 1).filter(Boolean).length, 28);
+  const log = { '2026-11-29': FULL, '2026-11-30': { b: ['grapefruit', 'kale'] } };
+  const st = C.rangeStats(log, '2026-11-01', '2026-11-30');
+  assert.equal(st.days, 30);
+  assert.equal(st.logged, 2);
+  assert.equal(st.complete, 1);
+  assert.equal(st.cautionDays.grapefruit, 1);
+  assert.equal(st.cautionDays.vitk, 2); // broccoli (FULL) and kale
+  assert.equal(st.topFoods.length, 7);
+  assert.equal(C.rangeStats({}, '2026-12-01', '2026-11-01').days, 0); // inverted range is empty, not infinite
+  const heart = C.ILL_BY_ID.get('heart');
+  const rs = C.riskSummary(heart, { '2026-12-01': FULL, '2026-11-30': { d: ['salmon', 'evoo'] }, '2026-11-29': { b: ['oats'] }, '2026-11-20': FULL }, '2026-12-01');
+  assert.equal(rs.daysCovered, 2); // FULL and evoo (all 5 systems) cover heart's systems; oats alone doesn't; 11-20 is outside the week
+  deq(rs.keyEaten.sort(), ['dark-chocolate', 'evoo', 'oats', 'salmon', 'walnuts']);
+  assert.equal(rs.perSystem.A, 2);
+  assert.equal(rs.keyTotal, heart.keyFoods.length);
+});
+
+test('ingredient label matching (EN, ES, ZH) ignores additive fractions', () => {
+  const ids = C.matchIngredients('INGREDIENTS: Cooked chickpeas, tahini (sesame seeds), extra virgin olive oil, garlic, lemon juice, soy lecithin, sunflower oil.');
+  assert.ok(['chickpeas', 'evoo', 'garlic', 'lemons', 'sesame-seeds'].every((id) => ids.includes(id)), ids.join());
+  assert.ok(!ids.includes('soybeans') && !ids.includes('sunflower-seeds') && !ids.includes('olives'), ids.join());
+  deq(C.matchIngredients('apples, Blueberries; walnut pieces').sort(), ['apples', 'blueberries', 'walnuts']); // case + plural/singular
+  assert.ok(!C.matchIngredients('pineapple juice').includes('apples'), 'word boundary');
+  deq(C.matchIngredients(''), []);
+  const [, Ces] = make(LOC.es.data), [, Czh] = make(LOC.zh.data);
+  assert.ok(Ces.matchIngredients('Ingredientes: garbanzos, ajo, aceite de oliva virgen extra').includes('chickpeas'));
+  const zh = Czh.matchIngredients('配料：水、鹰嘴豆、大蒜、特级初榨橄榄油、菠菜');
+  assert.ok(['chickpeas', 'garlic', 'evoo', 'spinach'].every((id) => zh.includes(id)), zh.join());
+  assert.equal(C.validBarcode(' 3017-6204-22003 '), '3017620422003');
+  for (const bad of ['1234567', '123456789012345', 'abc', null]) assert.equal(C.validBarcode(bad), null);
+});
+
+test('calendar export: 5 daily events with alarms, escaped, folded', () => {
+  const ics = C.buildICS({ times: { b: '07:05', s1: 'bad' }, now: new Date(2026, 11, 1, 9), labels: { b: 'Breakfast, early; \\ test' },
+    body: 'Registra un alimento que refuerce tus defensas en Eat2Beat — 早餐，记录一种增强防御的食物。' });
+  const lines = ics.split('\r\n');
+  assert.equal(lines.at(-1), '');
+  assert.equal((ics.match(/BEGIN:VEVENT/g) || []).length, 5);
+  assert.equal((ics.match(/BEGIN:VALARM/g) || []).length, 5);
+  assert.ok(ics.includes('DTSTART:20261201T070500'));
+  assert.ok(ics.includes('DTSTART:20261201T' + C.DEFAULT_TIMES.s1.replace(':', '') + '00'), 'invalid time falls back');
+  assert.ok(ics.includes('Breakfast\\, early\\; \\\\ test'));
+  for (const l of lines) assert.ok(Buffer.byteLength(l, 'utf8') <= 75, 'unfolded line: ' + l);
+  const unfolded = ics.replace(/\r\n /g, '');
+  assert.ok(unfolded.includes('早餐，记录一种增强防御的食物。'), 'folding must not corrupt multibyte text');
+});
+
+test('i18n: es/zh cover every UI key and placeholder; data overlays apply', () => {
+  const I = ctx.E2B_I18N;
+  for (const [lang, loc] of Object.entries(LOC)) {
+    for (const k of I.EN_KEYS) {
+      assert.equal(typeof loc.ui[k], 'string', `${lang} missing ui.${k}`);
+      const want = (I.t(k).match(/\{\w+\}/g) || []).sort().join();
+      assert.equal((loc.ui[k].match(/\{\w+\}/g) || []).sort().join(), want, `${lang}.${k} placeholders`);
+    }
+    const [Dl] = make(loc.data);
+    for (const f of D.FOODS) assert.ok(loc.data.foods[f.id], `${lang} missing food ${f.id}`);
+    for (const r of D.RECIPES) assert.ok(loc.data.recipes[r.id], `${lang} missing recipe ${r.id}`);
+    for (const ill of Dl.ILLNESSES) {
+      const src = loc.data.illnesses[ill.id];
+      assert.ok(src && src.keyNotes.length === ill.keyFoods.length && ill.name === src.name, `${lang} illness ${ill.id}`);
+    }
+    assert.notEqual(Dl.SYSTEMS.A.name, D.SYSTEMS.A.name);
+    assert.equal(Dl.FOODS.find((f) => f.id === 'broccoli').nameEn, 'Broccoli');
+  }
+  I.setLocale('es', LOC.es.ui);
+  assert.equal(I.t('foodCount', { n: 3, total: 9 }), '3 de 9 alimentos');
+  assert.equal(I.t('noSuchKey'), 'noSuchKey');
+  I.setLocale('zh', { today: 5, tomorrow: '明天' }); // non-string values fall back to English
+  assert.equal(I.t('today'), 'Today');
+  assert.equal(I.t('tomorrow'), '明天');
+  I.setLocale('en', null);
+});
+
+console.log(`\n${passed} passed, ${failed} failed — ${D.FOODS.length} foods, ${D.ILLNESSES.length} illnesses, ${D.RECIPES.length} recipes.`);
+if (failed) process.exit(1);

@@ -1,0 +1,61 @@
+# test.yml — Eat2Beat Sickness CI (added in v1.2.0)
+# Runs the unit suite in several time zones (date-key and DST bugs only show up
+# away from UTC) and the browser end-to-end suite on every push and pull request.
+# To block merges on failure: Settings → Branches → add a rule for `main` →
+# "Require status checks to pass" → select the "unit" and "e2e" checks.
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: unit (${{ matrix.tz }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        tz: [UTC, America/New_York, Europe/Berlin, Australia/Lord_Howe, Pacific/Kiritimati]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax check
+        run: for f in js/*.js sw.js; do node --check "$f"; done
+      - name: Validate JSON data
+        run: for f in data/*.json manifest.webmanifest; do node -e "JSON.parse(require('fs').readFileSync('$f','utf8'))" || exit 1; done
+      - name: Unit tests
+        env:
+          TZ: ${{ matrix.tz }}
+        run: node tests/validate_v*.mjs
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: unit
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Playwright
+        run: |
+          python -m pip install --upgrade pip
+          pip install playwright==1.49.1
+          python -m playwright install --with-deps chromium
+      - name: Browser tests
+        run: |
+          python -m http.server 8765 >/tmp/server.log 2>&1 &
+          for i in $(seq 1 20); do curl -fsS http://localhost:8765/ >/dev/null && break; sleep 0.5; done
+          python tests/e2e_v*.py http://localhost:8765/
