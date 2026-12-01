@@ -1,12 +1,12 @@
 /*!
- * eat2beat_v1.0.0.js — Eat2Beat Sickness UI (v1.0.0)
+ * eat2beat_v1.1.0.js — Eat2Beat Sickness UI (v1.1.0)
  * Vanilla JS, no dependencies. All DOM is built with createElement/textContent
  * (no innerHTML), so the strict CSP in index.html holds.
  */
 (function () {
   'use strict';
 
-  const VERSION = '1.0.0';
+  const VERSION = '1.1.0';
   const STORE_KEY = 'e2b.state';
   const D = window.E2B_DATA;
   const C = window.E2B_CORE;
@@ -39,16 +39,26 @@
   // ---------------- State & persistence ----------------
   let storageOk = true;
   function load() {
-    try {
-      const raw = localStorage.getItem(STORE_KEY);
-      return raw ? C.sanitizeState(JSON.parse(raw)) : C.defaultState();
-    } catch (e) {
-      storageOk = false; // private mode / blocked storage / corrupt JSON
+    let raw = null;
+    try { raw = localStorage.getItem(STORE_KEY); }
+    catch (e) { storageOk = false; return C.defaultState(); } // private mode / blocked storage
+    if (!raw) return C.defaultState();
+    try { return C.sanitizeState(JSON.parse(raw)); }
+    catch (e) {
+      // [v1.1.0] Corrupt JSON used to be silently overwritten by the next save
+      // (data loss). Keep a copy so it can be recovered/exported by hand.
+      try { localStorage.setItem(STORE_KEY + '.corrupt', raw); } catch (e2) { /* quota: nothing more we can do */ }
       return C.defaultState();
     }
   }
   const state = load();
+  // [v1.1.0] O(1) favorite lookups. isFav() ran Array.indexOf inside list
+  // renders and sort comparators (O(F·favs·log F)); cache a Set and invalidate it
+  // whenever state changes (save / cross-tab sync / import).
+  let favCache = null;
+  function favSet() { return favCache || (favCache = new Set(state.favorites)); }
   function save() {
+    favCache = null;
     C.pruneLog(state);
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); storageOk = true; }
     catch (e) {
@@ -58,11 +68,14 @@
   }
   // Keep tabs in sync if the app is open twice.
   window.addEventListener('storage', function (e) {
-    if (e.key !== STORE_KEY) return;
+    // [v1.1.0] e.key === null means localStorage.clear() in another tab — previously ignored, leaving stale state.
+    if (e.key !== STORE_KEY && e.key !== null) return;
     try {
-      const next = C.sanitizeState(JSON.parse(e.newValue || 'null'));
+      const next = C.sanitizeState(e.newValue ? JSON.parse(e.newValue) : null);
       Object.assign(state, next);
-      render();
+      favCache = null;
+      ui.pendingPlan = null; // [v1.1.0] plan may reference a day that changed elsewhere
+      if (!sheet.open) render(); // [v1.1.0] don't rebuild underneath an open sheet mid-interaction
     } catch (err) { /* ignore malformed cross-tab writes */ }
   });
 
@@ -78,7 +91,7 @@
     if (!d && create) { d = C.emptyDay(); state.log[k] = d; }
     return d;
   }
-  function isFav(id) { return state.favorites.indexOf(id) !== -1; }
+  function isFav(id) { return favSet().has(id); } // [v1.1.0] Set lookup
   function toggleFav(id) {
     const i = state.favorites.indexOf(id);
     if (i === -1) state.favorites.push(id); else state.favorites.splice(i, 1);
@@ -123,7 +136,8 @@
   function meter(label, value, max, cls) {
     const segs = [];
     for (let i = 0; i < max; i++) segs.push(h('span', { class: 'seg' + (i < value ? ' on' : '') }));
-    return h('div', { class: 'meter ' + (cls || ''), role: 'img', 'aria-label': label + ': ' + value + ' of ' + max },
+    // [v1.1.0] aria-label clamped like the visible text (7 foods read "7 of 5" before).
+    return h('div', { class: 'meter ' + (cls || ''), role: 'img', 'aria-label': label + ': ' + Math.min(value, max) + ' of ' + max + (value > max ? ' (goal met)' : '') },
       h('div', { class: 'meter-top' }, h('span', { class: 'meter-label' }, label), h('strong', null, Math.min(value, max) + '/' + max)),
       h('div', { class: 'segs' }, segs));
   }
@@ -152,28 +166,56 @@
   }
 
   // ---------------- Sheet (modal dialog) ----------------
+  // [v1.1.0] The sheet now owns a history entry, so the Android/browser Back
+  // button closes the sheet instead of leaving the app or switching tabs
+  // behind a still-open modal. All close paths (✕, backdrop, Escape, Back)
+  // funnel through closeSheet() -> history.back() -> popstate -> finishClose().
   const sheet = $('#sheet');
   const sheetBody = $('#sheet-body');
+  const hasDialog = typeof sheet.showModal === 'function';
   let onSheetClose = null;
+  let afterClose = null;   // [v1.1.0] deferred action run once the sheet is fully closed
+  let sheetHistory = false; // [v1.1.0] true while our pushState entry is on top
   function openSheet(title, content, onClose) {
+    // [v1.1.0] Chaining sheets (food -> illness) used to drop the previous
+    // onClose callback silently; run it before replacing.
+    if (sheet.open && onSheetClose) { const prev = onSheetClose; onSheetClose = null; prev(); }
     $('#sheet-title').textContent = title;
     sheetBody.replaceChildren(content);
     sheetBody.scrollTop = 0;
     onSheetClose = onClose || null;
     if (!sheet.open) {
-      if (typeof sheet.showModal === 'function') sheet.showModal(); else sheet.setAttribute('open', '');
+      if (hasDialog) sheet.showModal(); else sheet.setAttribute('open', '');
+      try { history.pushState({ e2bSheet: true }, ''); sheetHistory = true; } catch (e) { sheetHistory = false; }
     }
   }
-  function closeSheet() {
-    if (sheet.open) { if (typeof sheet.close === 'function') sheet.close(); else sheet.removeAttribute('open'); }
+  function finishClose() {
+    sheetHistory = false;
+    if (!sheet.open) return;
+    if (hasDialog) sheet.close();
+    else { sheet.removeAttribute('open'); onDialogClosed(); } // [v1.1.0] polyfill path never fired 'close'
   }
-  sheet.addEventListener('close', function () {
+  function closeSheet(then) {
+    if (typeof then === 'function') afterClose = then;
+    if (!sheet.open) { runAfterClose(); return; }
+    if (sheetHistory && history.state && history.state.e2bSheet) history.back(); // popstate -> finishClose
+    else finishClose();
+  }
+  function runAfterClose() { const fn = afterClose; afterClose = null; if (fn) fn(); }
+  function onDialogClosed() {
     const cb = onSheetClose; onSheetClose = null;
     sheetBody.replaceChildren();
     if (cb) cb();
-  });
+    runAfterClose();
+  }
+  sheet.addEventListener('close', onDialogClosed);
+  // [v1.1.0] Escape fires 'cancel'; route it through history so the entry is consumed.
+  sheet.addEventListener('cancel', function (e) { e.preventDefault(); closeSheet(); });
   sheet.addEventListener('click', function (e) { if (e.target === sheet) closeSheet(); }); // backdrop tap
-  $('#sheet-close').addEventListener('click', closeSheet);
+  $('#sheet-close').addEventListener('click', function () { closeSheet(); });
+  window.addEventListener('popstate', function () {
+    if (sheet.open && !(history.state && history.state.e2bSheet)) finishClose();
+  });
 
   // ---------------- Food detail ----------------
   function openFood(id) {
@@ -268,7 +310,9 @@
       })),
       h('div', { class: 'actions' }, h('button', {
         class: 'btn primary', type: 'button',
-        onclick: function () { ui.sysFilter = new Set([s]); ui.q = ''; ui.cat = ''; ui.favOnly = false; closeSheet(); go('foods'); }
+        // [v1.1.0] Navigate only after the sheet's history entry is popped. Calling
+        // go() right after closeSheet() raced history.back() and bounced the user back.
+        onclick: function () { ui.sysFilter = new Set([s]); ui.q = ''; ui.cat = ''; ui.favOnly = false; closeSheet(function () { go('foods'); }); }
       }, 'Browse all ' + foods.length + ' ' + sys.name + ' foods'))
     );
     openSheet(sys.icon + ' ' + sys.name, body);
@@ -286,23 +330,37 @@
       chips.replaceChildren.apply(chips, D.SYSTEM_ORDER.map(function (s) {
         return h('button', {
           class: 'chip-btn', type: 'button', 'aria-pressed': String(sysF.has(s)),
-          onclick: function () { if (sysF.has(s)) sysF.delete(s); else sysF.add(s); paintChips(); paint(); }
+          onclick: function () { if (sysF.has(s)) sysF.delete(s); else sysF.add(s); paintChips(); resort(); }
         }, sysChip(s, { short: true, off: !sysF.has(s) }));
       }));
     };
     // Show foods covering systems still missing today first.
+    // [v1.1.0] Sort ORDER is computed only when the query/filters change. v1.0.0
+    // re-sorted after every tap, so the tapped row jumped away under the user's
+    // finger (and could cause a mis-tap). Taps now only repaint selection state.
+    // Also precomputes missing systems once (was 5x scoreDay per paint) and uses
+    // a Set inside the comparator.
+    let order = [];
+    const resort = function () {
+      const day = dayOf(k) || C.emptyDay();
+      const have = C.scoreDay(day).systems;
+      const missing = new Set(D.SYSTEM_ORDER.filter(function (s) { return !have.has(s); }));
+      const fav = favSet();
+      const gain = new Map();
+      const items = filterFoods(q, sysF, '', false);
+      items.forEach(function (f) { gain.set(f.id, f.sys.reduce(function (n, s) { return n + (missing.has(s) ? 1 : 0); }, 0)); });
+      order = items.sort(function (a, b) {
+        const fa = fav.has(a.id) ? 1 : 0, fb = fav.has(b.id) ? 1 : 0;
+        if (fa !== fb) return fb - fa;
+        return gain.get(b.id) - gain.get(a.id) || b.sys.length - a.sys.length || a.name.localeCompare(b.name);
+      });
+      paint();
+    };
     const paint = function () {
       const day = dayOf(k) || C.emptyDay();
       const inMeal = new Set(day[occ]);
-      const missing = D.SYSTEM_ORDER.filter(function (s) { return !C.scoreDay(day).systems.has(s); });
-      const items = filterFoods(q, sysF, '', false).sort(function (a, b) {
-        const fa = isFav(a.id) ? 1 : 0, fb = isFav(b.id) ? 1 : 0;
-        if (fa !== fb) return fb - fa;
-        const ma = a.sys.filter(function (s) { return missing.indexOf(s) !== -1; }).length;
-        const mb = b.sys.filter(function (s) { return missing.indexOf(s) !== -1; }).length;
-        return mb - ma || b.sys.length - a.sys.length || a.name.localeCompare(b.name);
-      });
-      list.replaceChildren.apply(list, items.length ? items.map(function (f) {
+      const top = sheetBody.scrollTop; // [v1.1.0] keep scroll position across repaints
+      list.replaceChildren.apply(list, order.length ? order.map(function (f) {
         return foodRow(f, {
           selectable: true, selected: inMeal.has(f.id),
           onPick: function (food) {
@@ -311,26 +369,33 @@
           }
         });
       }) : [h('p', { class: 'empty' }, 'No foods match.')]);
+      sheetBody.scrollTop = top;
     };
     let raf = 0;
     input.addEventListener('input', function () {
-      q = input.value; cancelAnimationFrame(raf); raf = requestAnimationFrame(paint);
+      q = input.value; cancelAnimationFrame(raf); raf = requestAnimationFrame(resort);
     });
-    paintChips(); paint();
+    paintChips(); resort();
     openSheet(o.icon + ' ' + o.name, h('div', null,
       h('div', { class: 'sticky-tools' }, input, chips,
         h('p', { class: 'muted small' }, 'Favorites first, then foods that fill today\'s missing systems. Tap to add or remove.')),
       list,
-      h('div', { class: 'actions' }, h('button', { class: 'btn primary', type: 'button', onclick: closeSheet }, 'Done'))
+      h('div', { class: 'actions' }, h('button', { class: 'btn primary', type: 'button', onclick: function () { closeSheet(); } }, 'Done')) // [v1.1.0] don't pass the click Event as closeSheet's callback arg
     ), render);
   }
 
+  // [v1.1.0] Accent/punctuation-insensitive search ("lions mane" finds
+  // "Lion's mane", "acai" would find "açaí"); haystacks are normalised once.
+  // Strip diacritics and apostrophes first ("Lion's" -> "lions"), then collapse other punctuation to spaces.
+  function norm(x) { return String(x).normalize('NFD').replace(/[\u0300-\u036f'\u2019]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+  const HAY = new Map(D.FOODS.map(function (f) { return [f.id, norm(f.name + ' ' + D.CATEGORIES[f.cat].name)]; }));
   function filterFoods(q, sysF, cat, favOnly) {
-    const needle = q.trim().toLowerCase();
+    const needle = norm(q);
+    const fav = favOnly ? favSet() : null;
     return D.FOODS.filter(function (f) {
-      if (needle && f.name.toLowerCase().indexOf(needle) === -1 && D.CATEGORIES[f.cat].name.toLowerCase().indexOf(needle) === -1) return false;
+      if (needle && HAY.get(f.id).indexOf(needle) === -1) return false;
       if (cat && f.cat !== cat) return false;
-      if (favOnly && !isFav(f.id)) return false;
+      if (fav && !fav.has(f.id)) return false;
       for (const s of sysF) if (f.sys.indexOf(s) === -1) return false;
       return true;
     });
@@ -376,7 +441,9 @@
       planCard = h('section', { class: 'card plan' },
         h('h2', null, '✨ Suggested 5×5×5 day'),
         h('p', { class: 'muted small' }, (state.focus.length ? 'Tuned for your focus: ' + state.focus.map(function (i) { return C.ILL_BY_ID.get(i).name; }).join(', ') + '. ' : '') + 'Favorites are preferred.'),
-        D.OCCASIONS.map(function (o) {
+        // [v1.1.0] Only occasions that receive suggestions are listed; empty rows were noise
+        // now that plans complete a partially-logged day.
+        D.OCCASIONS.filter(function (o) { return p[o.id].length; }).map(function (o) {
           return h('div', { class: 'plan-row' }, h('span', { class: 'plan-occ' }, o.icon + ' ' + o.name),
             h('span', null, p[o.id].map(function (id) { return C.FOOD_BY_ID.get(id).name; }).join(', ')));
         }),
@@ -389,7 +456,11 @@
           h('button', { class: 'btn ghost', type: 'button', onclick: function () { ui.pendingPlan = null; render(); } }, 'Dismiss')));
     }
     function makePlan() {
-      ui.pendingPlan = { key: k, slots: C.planDay({ favorites: state.favorites, focus: state.focus }) };
+      // [v1.1.0] Pass today's log so the planner only adds what's missing.
+      const slots = C.planDay({ favorites: state.favorites, focus: state.focus, existing: dayOf(k) });
+      const n = C.OCC_IDS.reduce(function (a, o) { return a + slots[o].length; }, 0);
+      if (!n) { ui.pendingPlan = null; toast('Nothing to add — this day is already complete.'); render(); return; }
+      ui.pendingPlan = { key: k, slots: slots };
       render();
     }
 
@@ -409,7 +480,9 @@
     });
 
     return h('div', { class: 'view' }, nav, score,
-      planCard || h('button', { class: 'btn block plan-btn', type: 'button', onclick: makePlan }, '✨ Plan my 5×5×5 day for me'),
+      // [v1.1.0] Context-aware planner button: hidden when complete, "finish" wording when partial.
+      planCard || (sc.complete ? null : h('button', { class: 'btn block plan-btn', type: 'button', onclick: makePlan },
+        sc.foods ? '✨ Finish my 5×5×5 day for me' : '✨ Plan my 5×5×5 day for me')),
       meals,
       h('p', { class: 'muted small center' }, 'Goal: at least 5 foods you enjoy, covering all 5 defense systems, spread over 5 meals & snacks.'));
   }
@@ -503,10 +576,16 @@
       r.onload = function () {
         let parsed;
         try { parsed = JSON.parse(String(r.result)); } catch (e) { toast('Not a valid backup (bad JSON).'); return; }
-        if (!parsed || parsed.app !== 'eat2beat') { toast('Not an Eat2Beat backup.'); return; }
+        // [v1.1.0] A backup without a state object used to "restore" an empty state
+        // and wipe the user's data after one confirm; reject it explicitly.
+        if (!parsed || parsed.app !== 'eat2beat' || !parsed.state || typeof parsed.state !== 'object' || Array.isArray(parsed.state)) {
+          toast('Not an Eat2Beat backup.'); return;
+        }
         const clean = C.sanitizeState(parsed.state);
-        if (!window.confirm('Replace your current data with this backup (' + Object.keys(clean.log).length + ' days)?')) return;
-        Object.assign(state, clean); save(); toast('Backup restored'); render();
+        const days = Object.keys(clean.log).length;
+        if (!window.confirm('Replace your current data with this backup (' + days + ' days, ' + clean.favorites.length + ' favorites)?')) return;
+        Object.assign(state, clean); ui.pendingPlan = null; ui.dateKey = null; // [v1.1.0] drop stale plan/date
+        save(); toast('Backup restored'); render();
       };
       r.readAsText(file);
     });
@@ -535,11 +614,28 @@
 
   function exportData() {
     const payload = { app: 'eat2beat', version: VERSION, exported: new Date().toISOString(), state: state };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = h('a', { href: url, download: 'eat2beat-backup-' + C.todayKey() + '.json' });
+    const json = JSON.stringify(payload, null, 2);
+    const name = 'eat2beat-backup-' + C.todayKey() + '.json';
+    // [v1.1.0] iOS home-screen apps ignore <a download> (the blob opens in a
+    // dead-end viewer). Prefer the native share sheet when it can take files,
+    // which also lets Android users send the backup straight to Drive/email.
+    try {
+      const file = new File([json], name, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [file] }) && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+        navigator.share({ files: [file], title: 'Eat2Beat backup' }).catch(function (e) {
+          if (e && e.name !== 'AbortError') downloadBlob(json, name); // user cancel is not an error
+        });
+        return;
+      }
+    } catch (e) { /* File constructor unsupported — fall through to download */ }
+    downloadBlob(json, name);
+  }
+  function downloadBlob(json, name) {
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    const a = h('a', { href: url, download: name });
     document.body.append(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 4000); // avoid leaking blob memory
+    toast('Backup saved');
   }
 
   // ---------------- PWA install ----------------
@@ -588,13 +684,32 @@
   // Re-render when returning to the app (e.g. the next morning) so "today" is current.
   document.addEventListener('visibilitychange', function () { if (!document.hidden && !sheet.open) render(); });
 
+  // [v1.1.0] A reload while a sheet was open left our {e2bSheet} entry on top,
+  // so the user's first Back press appeared to do nothing. Neutralise it.
+  if (history.state && history.state.e2bSheet) { try { history.replaceState(null, ''); } catch (e) { /* ignore */ } }
+
+  // [v1.1.0] Sticky filter bars used a hard-coded 78px offset that didn't match
+  // the real header height (fonts, notches, text zoom), so filters slid under it.
+  // Measure the header and expose it as a CSS variable instead.
+  const topbar = $('.topbar');
+  const setTopbarH = function () { document.documentElement.style.setProperty('--topbar-h', topbar.offsetHeight + 'px'); };
+  setTopbarH();
+  if ('ResizeObserver' in window) new ResizeObserver(setTopbarH).observe(topbar);
+  else window.addEventListener('resize', setTopbarH);
+
   $('#app-version').textContent = 'v' + VERSION;
   route();
 
   // ---------------- Service worker ----------------
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     window.addEventListener('load', function () {
+      const hadController = !!navigator.serviceWorker.controller;
       navigator.serviceWorker.register('./sw.js').catch(function () { /* offline mode unavailable; app still works */ });
+      // [v1.1.0] Tell the user when a new version has taken over, instead of
+      // silently running old JS until a second restart.
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (hadController) toast('Eat2Beat was updated — reopen the app to load the new version.');
+      });
     });
   }
 })();

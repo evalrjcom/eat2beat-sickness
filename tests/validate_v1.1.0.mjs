@@ -1,12 +1,12 @@
-// validate_v1.0.0.mjs — Eat2Beat Sickness v1.0.0 test suite.
-// Run: node tests/validate_v1.0.0.mjs   (Node 18+, no dependencies)
+// validate_v1.1.0.mjs — Eat2Beat Sickness v1.1.0 test suite.
+// Run: node tests/validate_v1.1.0.mjs   (Node 18+, no dependencies)
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ctx = vm.createContext({});
 for (const f of [`js/eat2beat-data_v${VERSION}.js`, `js/eat2beat-core_v${VERSION}.js`]) {
@@ -80,6 +80,36 @@ test('planner always yields a complete 5x5x5 day', () => {
     if (!(base.favorites || []).includes('beer')) assert.ok(!all.includes('beer') && !all.includes('red-wine'), 'alcohol auto-suggested');
     for (const o of C.OCC_IDS) for (const id of slots[o]) assert.ok(C.fitsFor(C.FOOD_BY_ID.get(id)).includes(o), id + ' misplaced in ' + o);
   }
+});
+
+// [v1.1.0] planner must COMPLETE a partially logged day, never duplicate it.
+test('planner completes partial days without duplicates', () => {
+  let seed = 7;
+  const rand = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const ids = D.FOODS.map((f) => f.id);
+  for (let i = 0; i < 1000; i++) {
+    const existing = C.emptyDay();
+    const n = Math.floor(rand() * 7);
+    for (let j = 0; j < n; j++) {
+      const o = C.OCC_IDS[Math.floor(rand() * 5)], id = ids[Math.floor(rand() * ids.length)];
+      if (!existing[o].includes(id)) existing[o].push(id);
+    }
+    const add = C.planDay({ existing, rand });
+    const merged = C.emptyDay();
+    for (const o of C.OCC_IDS) merged[o] = [...existing[o], ...add[o]];
+    assert.ok(C.scoreDay(merged).complete, 'not completed: ' + JSON.stringify({ existing, add }));
+    const before = new Set(Object.values(existing).flat());
+    for (const id of Object.values(add).flat()) assert.ok(!before.has(id), 're-suggested logged food ' + id);
+  }
+  const full = { b: ['blueberries'], s1: ['walnuts'], l: ['salmon'], s2: ['dark-chocolate'], d: ['broccoli'] };
+  assert.equal(Object.values(C.planDay({ existing: full })).flat().length, 0, 'complete day should need nothing');
+});
+
+test('safety cautions present where clinically expected', () => {
+  const has = (id, c) => C.FOOD_BY_ID.get(id).cautions.includes(c);
+  for (const id of ['kale', 'spinach', 'natto', 'parsley', 'collard-greens']) assert.ok(has(id, 'vitk'), id + ' vitk');
+  assert.ok(has('grapefruit', 'grapefruit') && has('seaweed', 'iodine') && has('swordfish', 'mercury'));
+  for (const id of ['beer', 'red-wine']) assert.ok(has(id, 'alcohol'));
 });
 
 test('sanitizeState rejects hostile / malformed input', () => {

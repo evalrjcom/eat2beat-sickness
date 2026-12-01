@@ -1,5 +1,5 @@
 /*!
- * eat2beat-data_v1.0.0.js — Eat2Beat Sickness static dataset (v1.0.0)
+ * eat2beat-data_v1.1.0.js — Eat2Beat Sickness static dataset (v1.1.0)
  * Foods, health-defense systems, and preventable-illness mappings for
  * Dr. William W. Li's 5x5x5 framework ("Eat to Beat Disease", 2019).
  *
@@ -96,6 +96,8 @@
     licorice:   'Real licorice root can raise blood pressure and lower potassium. Avoid regular use with hypertension, heart or kidney disease, or in pregnancy.',
     turmeric:   'Concentrated supplements may interact with blood thinners and gallbladder conditions; culinary amounts are generally fine.',
     sprouts:    'Raw sprouts carry a food-poisoning risk; pregnant or immunocompromised people should eat them cooked.',
+    // [v1.1.0] new: kelp/kombu can deliver many times the daily iodine limit in one serving.
+    iodine:     'Kelp and kombu can be extremely high in iodine. Eat in small amounts; check with your clinician if you have thyroid disease.',
     caffeine:   'Contains caffeine — mind total daily intake, especially if pregnant, sensitive to caffeine, or eating late in the day.'
   };
 
@@ -161,7 +163,7 @@
     ['purple-potatoes', 'Purple potatoes', 'veg', 'DM', 'Anthocyanins; cooled potatoes add resistant starch.'],
     ['radicchio', 'Radicchio', 'veg', 'A'],
     ['romanesco', 'Romanesco', 'veg', 'A'],
-    ['seaweed', 'Seaweed (kelp, kombu, wakame)', 'veg', 'AM'],
+    ['seaweed', 'Seaweed (kelp, kombu, wakame)', 'veg', 'AM', null, ['iodine']], // [v1.1.0] iodine caution added
     ['spinach', 'Spinach', 'veg', 'AD', 'Lutein supports eye health.', ['vitk']],
     ['swiss-chard', 'Swiss chard', 'veg', 'A', null, ['vitk']],
     ['tomatoes', 'Tomatoes', 'veg', 'AMD', 'Cooked tomatoes release more lycopene; studied for lower prostate-cancer risk.'],
@@ -277,7 +279,7 @@
     ['licorice-root', 'Licorice root', 'spice', 'AI', null, ['licorice']],
     ['nutmeg', 'Nutmeg', 'spice', 'A'],
     ['oregano', 'Oregano', 'spice', 'A'],
-    ['parsley', 'Parsley', 'spice', 'A'],
+    ['parsley', 'Parsley', 'spice', 'A', null, ['vitk']], // [v1.1.0] among the richest vitamin-K foods — warfarin flag was missing
     ['peppermint', 'Peppermint', 'spice', 'A'],
     ['rosemary', 'Rosemary', 'spice', 'AD'],
     ['saffron', 'Saffron', 'spice', 'D'],
@@ -475,7 +477,7 @@
   });
 
   root.E2B_DATA = Object.freeze({
-    VERSION: '1.0.0',
+    VERSION: '1.1.0',
     SYSTEMS: Object.freeze(SYSTEMS),
     SYSTEM_ORDER: Object.freeze(['A', 'R', 'M', 'D', 'I']),
     CATEGORIES: Object.freeze(CATEGORIES),

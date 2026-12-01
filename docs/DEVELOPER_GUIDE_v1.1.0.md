@@ -1,10 +1,13 @@
-# Eat2Beat Sickness v1.0.0 — Developer Guide
+# Eat2Beat Sickness v1.1.0 — Developer Guide
 
 ## Architecture
 The app uses plain browser JavaScript: no frameworks, no build step, no third-party origins. Three scripts load in order:
-1. `js/eat2beat-data_v1.0.0.js` → `window.E2B_DATA` (frozen). Foods are compact rows: `[id, name, category, systems "ARMDI", note?, cautions?]`.
-2. `js/eat2beat-core_v1.0.0.js` → `window.E2B_CORE`. This file is pure logic with no DOM access, so the tests can run it in Node with `vm`.
-3. `js/eat2beat_v1.0.0.js` → UI. Hash router (`#today`, `#foods`, `#illness`, `#systems`, `#more`) plus one `<dialog>` bottom sheet.
+1. `js/eat2beat-data_v1.1.0.js` → `window.E2B_DATA` (frozen). Foods are compact rows: `[id, name, category, systems "ARMDI", note?, cautions?]`.
+2. `js/eat2beat-core_v1.1.0.js` → `window.E2B_CORE`. This file is pure logic with no DOM access, so the tests can run it in Node with `vm`.
+3. `js/eat2beat_v1.1.0.js` → UI. Hash router (`#today`, `#foods`, `#illness`, `#systems`, `#more`) plus one `<dialog>` bottom sheet.
+
+### Bottom sheet & history (v1.1.0)
+Opening a sheet pushes `{e2bSheet:true}` onto history. Every close path (✕, backdrop, Escape via `cancel`, the hardware Back button) goes through `closeSheet(then?)` → `history.back()` → `popstate` → `finishClose()`. Code that navigates after closing must pass the navigation as `then`, not call `go()` straight after, to avoid racing `history.back()`. On boot, a leftover sheet entry from a reload is neutralised with `replaceState`.
 
 ### State
 `localStorage['e2b.state']` holds:
@@ -19,7 +22,7 @@ The app uses plain browser JavaScript: no frameworks, no build step, no third-pa
 - keeps only real calendar-date keys, which blocks `__proto__`-style keys,
 - caps each meal at 25 items and history at 730 days.
 
-Days with nothing logged are deleted.
+Days with nothing logged are deleted. Unparseable saved JSON is copied to `e2b.state.corrupt` before defaults load (v1.1.0). Favorites are looked up through a cached `Set` that `save()` invalidates.
 
 ### Dates
 Day keys use local time (`getFullYear/getMonth/getDate`), never `toISOString()`, which is UTC and would shift days. `addDays` moves by calendar day, so DST changes can't skip or repeat a day. `ui.dateKey = null` means "follow today", so the view updates if the app stays open past midnight (it re-renders on `visibilitychange`).
@@ -27,6 +30,7 @@ Day keys use local time (`getFullYear/getMonth/getDate`), never `toISOString()`,
 ### Planner (`planDay`)
 1. Score each eligible food: `2×systems + 6 favorite + 4 key food for a focus illness + 1 per focus system + jitter(0–3)`. Alcohol is excluded unless the user has favorited it.
 2. Greedy weighted set cover until all 5 systems are covered.
+   *(v1.1.0)* With `existing` (today's log), coverage, food count and used occasions are seeded from the log first, so only the missing pieces are added and logged foods are never re-suggested. A complete day returns empty slots.
 3. Assign the chosen foods to meals, most-constrained first, using `CATEGORY_FIT`. Fill any empty meal with the best-scoring food that fits it, then top up to ≥5 foods. Cost is O(F·k) with F≈170.
 
 The tests check 1,500 randomized plans for completeness, no duplicates, correct meal placement and no unrequested alcohol.

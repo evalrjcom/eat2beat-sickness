@@ -1,17 +1,17 @@
-/* sw.js — Eat2Beat Sickness service worker (v1.0.0). Offline app shell.
+/* sw.js — Eat2Beat Sickness service worker (v1.1.0). Offline app shell.
  * Filename is intentionally unversioned so the registration URL stays stable;
  * bump VERSION (and ASSETS) together with the versioned asset filenames. */
 'use strict';
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const CACHE = 'eat2beat-v' + VERSION;
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/eat2beat_v1.0.0.css',
-  './js/eat2beat-data_v1.0.0.js',
-  './js/eat2beat-core_v1.0.0.js',
-  './js/eat2beat_v1.0.0.js',
+  './css/eat2beat_v1.1.0.css',
+  './js/eat2beat-data_v1.1.0.js',
+  './js/eat2beat-core_v1.1.0.js',
+  './js/eat2beat_v1.1.0.js',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -44,8 +44,12 @@ self.addEventListener('fetch', (e) => {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), NAV_TIMEOUT_MS);
       try {
-        const res = await fetch(req, { signal: ctrl.signal });
-        if (res.ok) {
+        // [v1.1.0] Re-issue by URL instead of fetch(req, init): building a request from a
+        // mode:'navigate' Request plus an init object throws in older WebKit/Firefox, which
+        // made every navigation fall back to the cached shell so updates never arrived.
+        // cache:'no-cache' revalidates with the server instead of reusing the HTTP cache.
+        const res = await fetch(req.url, { signal: ctrl.signal, credentials: 'same-origin', cache: 'no-cache' });
+        if (res.ok && res.type === 'basic') { // [v1.1.0] never cache opaque/redirected responses as the shell
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put('./index.html', copy)).catch(() => {});
         }

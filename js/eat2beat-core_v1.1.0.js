@@ -1,7 +1,7 @@
 /*!
- * eat2beat-core_v1.0.0.js — Eat2Beat Sickness pure logic (v1.0.0)
+ * eat2beat-core_v1.1.0.js — Eat2Beat Sickness pure logic (v1.1.0)
  * No DOM access: date keys, scoring, streaks, state sanitising, day planner.
- * Loaded by the UI and by tests/validate_v1.0.0.mjs.
+ * Loaded by the UI and by tests/validate_v1.1.0.mjs.
  */
 (function (root) {
   'use strict';
@@ -123,13 +123,18 @@
   }
   /**
    * Build a 5x5x5 day: >=5 distinct foods covering all 5 systems, with every
-   * occasion filled. Greedy weighted set cover — O(F * picks), F≈180.
-   * opts: { favorites:[], focus:[], rand:fn, avoidCautions:bool }
+   * occasion filled. Greedy weighted set cover — O(F * picks), F≈170.
+   * opts: { favorites:[], focus:[], rand:fn, avoidCautions:bool, existing:day }
+   * [v1.1.0] `existing` = what's already logged today. The plan now only ADDS
+   * what's missing (systems, occasions, food count) instead of ignoring the log,
+   * so "Plan my day" at 3 pm completes the day rather than duplicating it.
+   * Returns slots containing only the suggested additions.
    */
   function planDay(opts) {
     opts = opts || {};
     const rand = typeof opts.rand === 'function' ? opts.rand : Math.random;
     const fav = new Set(opts.favorites || []);
+    const existing = opts.existing || null; // [v1.1.0]
     const focusIll = (opts.focus || []).map(function (id) { return ILL_BY_ID.get(id); }).filter(Boolean);
     const keyFood = new Set();
     const focusSys = new Set();
@@ -160,6 +165,26 @@
     const covered = new Set();
     const pick = function (f) { chosen.push(f); chosenSet.add(f.id); f.sys.forEach(function (x) { covered.add(x); }); };
 
+    // [v1.1.0] Seed coverage from the existing log: already-eaten foods count
+    // toward systems and the 5-food total, and are never re-suggested.
+    const slots = emptyDay();
+    const usedOcc = new Set();
+    let existingCount = 0;
+    if (existing) {
+      OCC_IDS.forEach(function (o) {
+        const list = Array.isArray(existing[o]) ? existing[o] : [];
+        if (list.length) usedOcc.add(o);
+        list.forEach(function (id) {
+          const f = FOOD_BY_ID.get(id);
+          if (!f || chosenSet.has(id)) return;
+          chosenSet.add(id); existingCount++;
+          f.sys.forEach(function (x) { covered.add(x); });
+        });
+      });
+    }
+    const totalFoods = function () { return existingCount + chosen.length; };
+    const occFilled = function (o) { return usedOcc.has(o) || slots[o].length > 0; };
+
     // 1) Cover all five systems.
     while (covered.size < 5) {
       let best = null, bestScore = -Infinity;
@@ -178,22 +203,23 @@
 
     // 2) Ensure every occasion can be filled, then top up to 5 foods.
     const byScore = pool.slice().sort(function (a, b) { return base.get(b.id) - base.get(a.id); });
-    const slots = emptyDay();
-    // Assign most-constrained foods first.
+    // Assign most-constrained foods first; [v1.1.0] prefer still-empty occasions
+    // (counting the existing log) before stacking onto used ones.
+    const load = function (o) { return slots[o].length + (usedOcc.has(o) ? 1 : 0); };
     const assign = function (f) {
       const fits = fitsFor(f);
       let target = fits[0], min = Infinity;
-      fits.forEach(function (o) { if (slots[o].length < min) { min = slots[o].length; target = o; } });
+      fits.forEach(function (o) { if (load(o) < min) { min = load(o); target = o; } });
       slots[target].push(f.id);
     };
     chosen.slice().sort(function (a, b) { return fitsFor(a).length - fitsFor(b).length; }).forEach(assign);
 
     OCC_IDS.forEach(function (o) {
-      if (slots[o].length) return;
+      if (occFilled(o)) return; // [v1.1.0] occasions already logged count as filled
       const f = byScore.find(function (x) { return !chosenSet.has(x.id) && fitsFor(x).indexOf(o) !== -1; });
       if (f) { pick(f); slots[o].push(f.id); }
     });
-    for (let i = 0; chosen.length < 5 && i < byScore.length; i++) {
+    for (let i = 0; totalFoods() < 5 && i < byScore.length; i++) { // [v1.1.0] count existing foods
       const f = byScore[i];
       if (chosenSet.has(f.id)) continue;
       pick(f); assign(f);

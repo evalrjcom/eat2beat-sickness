@@ -1,4 +1,4 @@
-/* eat2beat_v1.0.0.css — Eat2Beat Sickness styles (v1.0.0). Mobile-first, light/dark. */
+/* eat2beat_v1.1.0.css — Eat2Beat Sickness styles (v1.1.0). Mobile-first, light/dark. */
 :root {
   --bg: #f5f7f4; --card: #ffffff; --ink: #18221c; --muted: #5d6b63; --line: #e2e8e3;
   --brand: #1f7a4d; --brand-ink: #ffffff; --brand-soft: #e3f3ea;
@@ -42,6 +42,7 @@ button { cursor: pointer; }
 .topbar {
   position: sticky; top: 0; z-index: 10;
   padding: calc(var(--safe-t) + 10px) 16px 10px;
+  background: var(--bg); /* [v1.1.0] fallback for browsers without color-mix() (iOS < 16.2) */
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px);
   border-bottom: 1px solid var(--line);
@@ -96,6 +97,7 @@ button.card:active { transform: scale(.99); }
 .chip.sys { color: var(--ink); }
 .chip.sys .dot { width: 10px; height: 10px; }
 .chip.sys.off { opacity: .45; }
+.chip.sys:not(.off) { border-color: var(--c); } /* [v1.1.0] fallback when color-mix() is unsupported */
 .chip.sys:not(.off) { background: color-mix(in srgb, var(--c) 16%, var(--card)); border-color: color-mix(in srgb, var(--c) 55%, transparent); }
 .chip.ill { min-height: 36px; }
 .dots { display: inline-flex; gap: 3px; flex: none; }
@@ -131,6 +133,8 @@ button.card:active { transform: scale(.99); }
 .plan { border-color: var(--brand); }
 .plan-row { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: .92rem; }
 .plan-occ { flex: 0 0 9.5em; font-weight: 600; }
+/* [v1.1.0] stack plan rows on very narrow phones (320px) instead of squeezing food names */
+@media (max-width: 360px) { .plan-row { flex-direction: column; gap: 2px; } .plan-occ { flex-basis: auto; } }
 
 /* ---------- Lists ---------- */
 .list { display: flex; flex-direction: column; gap: 6px; }
@@ -152,7 +156,8 @@ button.card:active { transform: scale(.99); }
 .link-list li, .bullets li { margin: 4px 0; }
 
 /* ---------- Filters ---------- */
-.sticky-tools { position: sticky; top: calc(var(--safe-t) + 78px); z-index: 5; background: var(--bg); padding: 6px 0; display: flex; flex-direction: column; gap: 6px; }
+/* [v1.1.0] offset = measured header height (set from JS) instead of a hard-coded 78px that let filters slide under the header */
+.sticky-tools { position: sticky; top: var(--topbar-h, 84px); z-index: 5; background: var(--bg); padding: 6px 0; display: flex; flex-direction: column; gap: 6px; }
 .sheet .sticky-tools { top: 0; background: var(--card); }
 .search { width: 100%; min-height: 46px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font-size: 16px; /* 16px stops iOS zoom */ }
 .toolbar { display: flex; gap: 6px; }
@@ -193,12 +198,14 @@ button.card:active { transform: scale(.99); }
 /* ---------- Bottom sheet ---------- */
 .sheet {
   border: 0; padding: 0; margin: auto 0 0; width: 100%; max-width: 100%;
-  max-height: 92dvh; border-radius: 20px 20px 0 0; background: var(--card); color: var(--ink);
+  max-height: 92vh; max-height: 92dvh; /* [v1.1.0] vh fallback for browsers without dvh */ border-radius: 20px 20px 0 0; background: var(--card); color: var(--ink);
 }
 .sheet::backdrop { background: rgb(0 0 0 / .45); }
 .sheet[open] { animation: up .22s ease-out; }
 @keyframes up { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
-.sheet-inner { display: flex; flex-direction: column; max-height: 92dvh; }
+.sheet-inner { display: flex; flex-direction: column; max-height: 92vh; max-height: 92dvh; }
+/* [v1.1.0] stop the page behind an open sheet from scrolling (iOS rubber-band "scroll bleed") */
+body:has(dialog[open]) { overflow: hidden; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 14px 8px; border-bottom: 1px solid var(--line); }
 .sheet-head h2 { margin: 0; font-size: 1.2rem; }
 .sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 8px 14px calc(20px + var(--safe-b)); }
