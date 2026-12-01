@@ -1,7 +1,7 @@
 /*!
- * eat2beat-i18n_v1.2.0.js — Eat2Beat Sickness UI strings (v1.2.0)
+ * eat2beat-i18n_v1.3.0.js — Eat2Beat Sickness UI strings (v1.3.0)
  * [v1.2.0] New. English is built in; Spanish/Chinese UI strings and food/illness
- * translations live in data/i18n_<lang>_v1.2.0.json and are fetched on demand.
+ * translations live in data/i18n_<lang>_v1.3.0.json and are fetched on demand.
  * Lookup order: active locale → English → the key itself (never throws).
  * {name} placeholders are filled from a vars object; values are inserted as
  * text by the UI (textContent), so translations cannot inject markup.
@@ -101,6 +101,35 @@
     about: 'About', aboutLine: '{foods} foods, {ills} preventable conditions and {recipes} recipes, organized by Dr. William Li’s 5x5x5 framework.',
     notAffiliated: 'Independent educational app; not affiliated with Dr. Li or his publishers.',
     medicalDisclaimer: 'Not medical advice. Talk to your clinician before changing your diet, especially if you are pregnant, take medicines or have a health condition.',
+    // [v1.3.0] Fasting schedule
+    fasting: 'Fasting schedule',
+    fastingIntro: 'Delay breakfast or lunch and eat within a daily window (time-restricted eating). The goal stays 5 foods across 5 defense systems — just over fewer meals.',
+    fastMode: 'Schedule',
+    fastOff: 'Off',
+    fastBreakfast: 'Delayed breakfast',
+    fastLunch: 'Delayed lunch',
+    fastFirstMeal: 'First meal at',
+    fastWindow: 'Eating window',
+    fastHoursN: '{n} h',
+    fastDays: 'Fasting days',
+    fastNoDays: 'Keep at least one day, or set the schedule to Off.',
+    fastPreview: 'Eat {start}–{end} · fast {fast} h',
+    fastSkips: 'Skipped: {list}',
+    fastCaution: 'Not for pregnancy or breastfeeding, under-18s, anyone with a history of eating disorders, or people taking insulin or other glucose-lowering medicine — unless your clinician agrees. Stop if you feel dizzy, faint or unwell. Water, plain tea and black coffee are fine while fasting.',
+    fastCalNote: 'Changed your schedule? Delete the old Eat2Beat events from your calendar, then add the reminders again.',
+    fastBefore: 'Fasting — window opens at {time} (in {left})',
+    fastOpen: 'Eating window open until {time} ({left} left)',
+    fastAfter: 'Window closed at {time} — fasting until tomorrow',
+    fastDayTitle: 'Fasting day',
+    skippedFasting: 'Skipped — fasting',
+    windowCloses: 'Eating window closes',
+    fastCloseBody: 'Your eating window is closing — fasting starts now.',
+    fastReportLine: '{mode}: eating window {start}–{end}, {days}.',
+    everyDay: 'every day',
+    remindersFastNote: 'Your fasting schedule shifts meal reminders on fasting days and adds a “window closes” alert.',
+    fwFast: 'On a fasting day the goal is still 5 foods and 5 defense systems; only the number of meals drops (to 4 or 3).',
+    durHM: '{h} h {m} min',
+    durM: '{m} min',
     version: 'Version'
   };
 

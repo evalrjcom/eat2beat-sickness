@@ -1,5 +1,5 @@
 /*!
- * eat2beat-core_v1.2.0.js — Eat2Beat Sickness pure logic (v1.2.0)
+ * eat2beat-core_v1.3.0.js — Eat2Beat Sickness pure logic (v1.3.0)
  * No DOM access. [v1.2.0] Now a factory: E2B_CORE_FACTORY(D) is called once the
  * dataset has been built from the on-demand JSON files, and by the Node tests.
  *
@@ -36,6 +36,15 @@
     const RECIPE_BY_ID = new Map((D.RECIPES || []).map(function (r) { return [r.id, r]; }));
     const OCC_IDS = D.OCCASIONS.map(function (o) { return o.id; });
     const DEFAULT_TIMES = { b: '08:00', s1: '10:30', l: '12:30', s2: '15:30', d: '18:30' };
+    // [v1.3.0] Fasting schedules (time-restricted eating). "breakfast" delays breakfast and drops the
+    // morning snack; "lunch" skips breakfast + morning snack and delays lunch. Windows are 6–12 h
+    // (a 12–18 h overnight fast) — longer fasts are deliberately not offered.
+    const FAST_MODES = ['off', 'breakfast', 'lunch'];
+    const FAST_SPEC = {
+      breakfast: { occ: ['b', 'l', 's2', 'd'], min: 8 * 60, max: 12 * 60, def: '10:00' },
+      lunch:     { occ: ['l', 's2', 'd'],      min: 11 * 60, max: 15 * 60, def: '12:30' }
+    };
+    const FAST_HOURS_MIN = 6, FAST_HOURS_MAX = 12, LATEST_END = 22 * 60;
     const own = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
     const isObj = function (v) { return !!v && typeof v === 'object' && !Array.isArray(v); };
     const cleanText = function (v, max) {
@@ -62,7 +71,8 @@
 
     // ---------- Store (schema 2: household) ----------
     function emptyDay() { const o = {}; OCC_IDS.forEach(function (id) { o[id] = []; }); return o; }
-    function defaultProfile(name) { return { name: cleanText(name, 24) || 'Me', favorites: [], focus: [], family: [], log: {}, week: null }; }
+    function defaultFast() { return { mode: 'off', start: '10:00', hours: 8, days: [0, 1, 2, 3, 4, 5, 6] }; }
+    function defaultProfile(name) { return { name: cleanText(name, 24) || 'Me', favorites: [], focus: [], family: [], log: {}, week: null, fast: defaultFast() }; }
     function defaultSettings() {
       return { lang: 'en', nudgeHour: 15, reminders: { enabled: false, times: Object.assign({}, DEFAULT_TIMES) } };
     }
@@ -93,6 +103,8 @@
         clean[o] = uniqueValid(day[o], isFood, MAX_PER_OCCASION);
         if (clean[o].length) any = true;
       });
+      // [v1.3.0] `need`: eating occasions required on that day (3–4 on a fasting day; absent = 5).
+      if (any && Number.isInteger(day.need) && day.need >= 3 && day.need < 5) clean.need = day.need;
       return any ? clean : null;
     }
     function sanitizeLog(log) {
@@ -110,6 +122,7 @@
         const k = addDays(w.start, i);
         const d = own(w.days, k) ? sanitizeDay(w.days[k]) : null;
         days[k] = d || emptyDay();
+        if (!d && own(w.days, k) && isObj(w.days[k]) && Number.isInteger(w.days[k].need) && w.days[k].need >= 3 && w.days[k].need < 5) days[k].need = w.days[k].need;
       }
       return { start: w.start, days: days };
     }
@@ -121,7 +134,23 @@
       p.family = uniqueValid(raw.family, isIll, D.ILLNESSES.length);
       p.log = sanitizeLog(raw.log);
       p.week = sanitizeWeek(raw.week);
+      p.fast = sanitizeFast(raw.fast);
       return p;
+    }
+    /** [v1.3.0] Validate a fasting schedule; out-of-range start falls back to the mode's default. */
+    function sanitizeFast(raw) {
+      const f = defaultFast();
+      if (!isObj(raw)) return f;
+      if (FAST_MODES.indexOf(raw.mode) !== -1) f.mode = raw.mode;
+      if (TIME_RE.test(raw.start)) f.start = raw.start;
+      const h = Number(raw.hours);
+      if (Number.isInteger(h) && h >= FAST_HOURS_MIN && h <= FAST_HOURS_MAX) f.hours = h;
+      if (Array.isArray(raw.days)) {
+        const d = raw.days.filter(function (x, i, a) { return Number.isInteger(x) && x >= 0 && x <= 6 && a.indexOf(x) === i; }).sort(function (a, b) { return a - b; });
+        f.days = d;
+      }
+      if (f.mode !== 'off' && !f.days.length) f.mode = 'off'; // a schedule with no days is off
+      return f;
     }
     /** v1.x single-user state → profile (kept for migration & legacy backups). */
     const sanitizeState = sanitizeProfile;
@@ -218,7 +247,9 @@
         });
       });
       const r = { foods: foods.size, foodSet: foods, systems: systems, systemCount: systems.size, occasions: occasions };
-      r.complete = r.foods >= 5 && r.systemCount === 5 && r.occasions === 5;
+      // [v1.3.0] Fasting days need fewer eating occasions (stored per day as `need`); foods/systems stay 5.
+      r.need = day && Number.isInteger(day.need) && day.need >= 3 && day.need < 5 ? day.need : 5;
+      r.complete = r.foods >= 5 && r.systemCount === 5 && r.occasions >= r.need;
       return r;
     }
     function missingSystems(day) {
@@ -278,12 +309,12 @@
       return out;
     }
     /** Best occasion to log a snack-style quick add at a given hour. */
-    function occasionForHour(h) {
-      if (h < 10) return 'b';
-      if (h < 12) return 's1';
-      if (h < 14) return 'l';
-      if (h < 17) return 's2';
-      return 'd';
+    function occasionForHour(h, active) {
+      const o = h < 10 ? 'b' : h < 12 ? 's1' : h < 14 ? 'l' : h < 17 ? 's2' : 'd';
+      if (!Array.isArray(active) || !active.length || active.indexOf(o) !== -1) return o;
+      // [v1.3.0] On a fasting day map to the next active occasion (or the last one late in the day).
+      for (let i = OCC_IDS.indexOf(o); i < OCC_IDS.length; i++) if (active.indexOf(OCC_IDS[i]) !== -1) return OCC_IDS[i];
+      return active[active.length - 1];
     }
     /**
      * Up to n foods that close today's missing systems, favorites first, never
@@ -317,6 +348,62 @@
       return picks.map(function (f) { return f.id; });
     }
 
+    // ---------- [v1.3.0] Fasting schedule ----------
+    const toMin = function (t) { const p = t.split(':'); return Number(p[0]) * 60 + Number(p[1]); };
+    const toHHMM = function (m) { m = Math.max(0, Math.min(23 * 60 + 59, Math.round(m))); return (m < 600 ? '0' : '') + Math.floor(m / 60) + ':' + (m % 60 < 10 ? '0' : '') + (m % 60); };
+    const round15 = function (m) { return Math.round(m / 15) * 15; };
+    /**
+     * Schedule for one date, or null when it is not a fasting day.
+     * Returns { mode, occasions[], skipped[], times{occ:'HH:MM'}, start, end, startMin, endMin, hours, fastHours }.
+     * Start is clamped to the mode's range and the window always ends by 22:00, so the
+     * overnight fast is 12–18 h. Meal times are spread across the window on a 15-min grid,
+     * strictly increasing, dinner 45 min before the window closes.
+     */
+    function fastingFor(fast, key) {
+      if (!fast || fast.mode === 'off' || !FAST_SPEC[fast.mode]) return null;
+      const d = parseKey(key);
+      if (!d || !Array.isArray(fast.days) || fast.days.indexOf(d.getDay()) === -1) return null;
+      const spec = FAST_SPEC[fast.mode];
+      let start = TIME_RE.test(fast.start) ? toMin(fast.start) : toMin(spec.def);
+      start = Math.max(spec.min, Math.min(spec.max, start));
+      let hours = Number.isInteger(fast.hours) ? Math.max(FAST_HOURS_MIN, Math.min(FAST_HOURS_MAX, fast.hours)) : 8;
+      if (start + hours * 60 > LATEST_END) hours = Math.max(FAST_HOURS_MIN, Math.floor((LATEST_END - start) / 60));
+      const end = Math.min(start + hours * 60, LATEST_END);
+      const len = end - start;
+      const occ = spec.occ;
+      // Fractions of the window for each active occasion; the last is dinner.
+      const frac = occ.length === 4 ? [0, 0.35, 0.62] : [0, 0.5];
+      const times = {};
+      let prev = -Infinity;
+      occ.forEach(function (o, i) {
+        let m = i === occ.length - 1 ? end - 45 : start + (i === 0 ? 0 : round15(len * frac[i]));
+        if (m <= prev) m = prev + 30; // keep strictly increasing
+        times[o] = toHHMM(m); prev = m;
+      });
+      return {
+        mode: fast.mode, occasions: occ.slice(), skipped: OCC_IDS.filter(function (o) { return occ.indexOf(o) === -1; }),
+        times: times, start: toHHMM(start), end: toHHMM(end), startMin: start, endMin: end,
+        hours: len / 60, fastHours: 24 - len / 60
+      };
+    }
+    /** Active occasions for a date (all five when not fasting). */
+    function activeOccasions(fast, key) { const f = fastingFor(fast, key); return f ? f.occasions : OCC_IDS.slice(); }
+    /** Eating occasions a day needs to count as complete (5, or fewer on a fasting day). */
+    function needFor(fast, key) { const f = fastingFor(fast, key); return f ? f.occasions.length : 5; }
+    /**
+     * Status of the eating window at `now` for today's schedule:
+     * { state: 'before'|'open'|'after', minutes } — minutes until it opens/closes (0 when after).
+     */
+    function fastStatus(fast, now) {
+      now = now || new Date();
+      const f = fastingFor(fast, keyOf(now));
+      if (!f) return null;
+      const m = now.getHours() * 60 + now.getMinutes();
+      if (m < f.startMin) return { state: 'before', minutes: f.startMin - m, sched: f };
+      if (m < f.endMin) return { state: 'open', minutes: f.endMin - m, sched: f };
+      return { state: 'after', minutes: 0, sched: f };
+    }
+
     // ---------- Planner ----------
     function fitsFor(f) {
       if (f.cautions.indexOf('alcohol') !== -1) return ['d'];
@@ -326,7 +413,7 @@
      * Build/complete a 5x5x5 day: >=5 distinct foods covering all 5 systems,
      * every occasion filled. Greedy weighted set cover — O(F·k), F≈170.
      * opts: { favorites, focus, rand, avoidCautions, existing:day,
-     *         penalize:Set (v1.2.0 — foods already planned this week, for variety) }
+     *         penalize:Set (v1.3.0 — foods already planned this week, for variety) }
      * Returns only the suggested additions.
      */
     function planDay(opts) {
@@ -335,6 +422,10 @@
       const fav = new Set(opts.favorites || []);
       const existing = opts.existing || null;
       const penal = opts.penalize instanceof Set ? opts.penalize : null;
+      // [v1.3.0] Only plan into active occasions (fasting days skip breakfast and/or the morning snack).
+      const active = Array.isArray(opts.occasions) && opts.occasions.length
+        ? OCC_IDS.filter(function (o) { return opts.occasions.indexOf(o) !== -1; }) : OCC_IDS;
+      const fitsActive = function (f) { const x = fitsFor(f).filter(function (o) { return active.indexOf(o) !== -1; }); return x.length ? x : null; };
       const focusIll = (opts.focus || []).map(function (id) { return ILL_BY_ID.get(id); }).filter(Boolean);
       const keyFood = new Set(), focusSys = new Set();
       focusIll.forEach(function (ill) {
@@ -345,7 +436,7 @@
         if (fav.has(f.id)) return true;
         if (f.cautions.indexOf('alcohol') !== -1) return false;
         if (opts.avoidCautions && f.cautions.length) return false;
-        return true;
+        return !!fitsActive(f);
       });
       const base = new Map();
       pool.forEach(function (f) {
@@ -393,15 +484,15 @@
       const byScore = pool.slice().sort(function (a, b) { return base.get(b.id) - base.get(a.id); });
       const load = function (o) { return slots[o].length + (usedOcc.has(o) ? 1 : 0); };
       const assign = function (f) {
-        const fits = fitsFor(f);
+        const fits = fitsActive(f) || active;
         let target = fits[0], min = Infinity;
         fits.forEach(function (o) { if (load(o) < min) { min = load(o); target = o; } });
         slots[target].push(f.id);
       };
-      chosen.slice().sort(function (a, b) { return fitsFor(a).length - fitsFor(b).length; }).forEach(assign);
-      OCC_IDS.forEach(function (o) {
+      chosen.slice().sort(function (a, b) { return (fitsActive(a) || active).length - (fitsActive(b) || active).length; }).forEach(assign);
+      active.forEach(function (o) {
         if (occFilled(o)) return;
-        const f = byScore.find(function (x) { return !chosenSet.has(x.id) && fitsFor(x).indexOf(o) !== -1; });
+        const f = byScore.find(function (x) { return !chosenSet.has(x.id) && (fitsActive(x) || []).indexOf(o) !== -1; });
         if (f) { pick(f); slots[o].push(f.id); }
       });
       for (let i = 0; totalFoods() < 5 && i < byScore.length; i++) {
@@ -425,8 +516,10 @@
       for (let i = 0; i < 7; i++) {
         const k = addDays(start, i);
         const existing = log[k] || null;
-        const add = planDay({ favorites: opts.favorites, focus: opts.focus, rand: opts.rand, existing: existing, penalize: used });
+        const occ = activeOccasions(opts.fast, k); // [v1.3.0]
+        const add = planDay({ favorites: opts.favorites, focus: opts.focus, rand: opts.rand, existing: existing, penalize: used, occasions: occ });
         const merged = emptyDay();
+        if (occ.length < 5) merged.need = occ.length;
         OCC_IDS.forEach(function (o) {
           merged[o] = ((existing && existing[o]) || []).concat(add[o]);
           merged[o].forEach(function (id) { used.add(id); });
@@ -607,21 +700,51 @@
      * Five daily recurring events with an on-time alarm. Floating local times
      * (no TZID) so the phone fires them at the same wall-clock time anywhere.
      */
+    const BYDAY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
     function buildICS(opts) {
-      const times = (opts && opts.times) || DEFAULT_TIMES;
-      const now = (opts && opts.now) || new Date();
-      const startKey = keyOf(now).replace(/-/g, '');
+      opts = opts || {};
+      const times = opts.times || DEFAULT_TIMES;
+      const now = opts.now || new Date();
       const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-      const label = (opts && opts.labels) || {};
-      const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Eat2Beat Sickness//5x5x5 v1.2.0//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
-      OCC_IDS.forEach(function (o) {
-        const t = TIME_RE.test(times[o]) ? times[o] : DEFAULT_TIMES[o];
-        const name = icsEscape(cleanText(label[o] || o, 60));
-        lines.push('BEGIN:VEVENT', 'UID:eat2beat-' + o + '@eat2beat.local', 'DTSTAMP:' + stamp,
-          'DTSTART:' + startKey + 'T' + t.replace(':', '') + '00', 'DURATION:PT10M', 'RRULE:FREQ=DAILY',
-          'SUMMARY:🥦 ' + name + ' — 5×5×5', 'DESCRIPTION:' + icsEscape(cleanText((opts && opts.body) || 'Log a 5x5x5 food in Eat2Beat.', 200)),
-          'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + name, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT');
-      });
+      const label = opts.labels || {};
+      const body = icsEscape(cleanText(opts.body || 'Log a 5x5x5 food in Eat2Beat.', 200));
+      const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Eat2Beat Sickness//5x5x5 v1.3.0//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+      // [v1.3.0] Fasting: normal-day events recur only on non-fasting weekdays, and fasting-day events
+      // (shifted times, skipped meals dropped, plus a "window closes" alarm) only on fasting weekdays.
+      const fast = opts.fast && opts.fast.mode !== 'off' && FAST_SPEC[opts.fast.mode] ? opts.fast : null;
+      const fastDays = fast ? fast.days.slice() : [];
+      const normalDays = [0, 1, 2, 3, 4, 5, 6].filter(function (d) { return fastDays.indexOf(d) === -1; });
+      const firstOn = function (days) { // DTSTART must itself be an occurrence (RFC 5545 §3.8.5.3)
+        for (let i = 0; i < 7; i++) { const k = addDays(keyOf(now), i); if (days.indexOf(parseKey(k).getDay()) !== -1) return k; }
+        return keyOf(now);
+      };
+      const rrule = function (days) { return days.length === 7 ? 'RRULE:FREQ=DAILY' : 'RRULE:FREQ=WEEKLY;BYDAY=' + days.map(function (d) { return BYDAY[d]; }).join(','); };
+      const event = function (uid, day, t, summary, alarm) {
+        lines.push('BEGIN:VEVENT', 'UID:' + uid + '@eat2beat.local', 'DTSTAMP:' + stamp,
+          'DTSTART:' + day.replace(/-/g, '') + 'T' + t.replace(':', '') + '00', 'DURATION:PT10M', rrule(event.days),
+          'SUMMARY:' + summary, 'DESCRIPTION:' + body,
+          'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + alarm, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT');
+      };
+      if (normalDays.length) {
+        event.days = normalDays;
+        const day = firstOn(normalDays);
+        OCC_IDS.forEach(function (o) {
+          const t = TIME_RE.test(times[o]) ? times[o] : DEFAULT_TIMES[o];
+          const name = icsEscape(cleanText(label[o] || o, 60));
+          event('eat2beat-' + o, day, t, '🥦 ' + name + ' — 5×5×5', name);
+        });
+      }
+      if (fast && fastDays.length) {
+        event.days = fastDays;
+        const day = firstOn(fastDays);
+        const sched = fastingFor(fast, day);
+        sched.occasions.forEach(function (o) {
+          const name = icsEscape(cleanText(label[o] || o, 60));
+          event('eat2beat-fast-' + o, day, sched.times[o], '⏳ ' + name + ' — 5×5×5', name);
+        });
+        const closes = icsEscape(cleanText(label.windowCloses || 'Eating window closes', 60));
+        event('eat2beat-fast-close', day, sched.end, '⏳ ' + closes, closes);
+      }
       lines.push('END:VCALENDAR');
       return lines.map(icsFold).join('\r\n') + '\r\n';
     }
@@ -649,6 +772,9 @@
       SCHEMA: SCHEMA, MAX_DAYS: MAX_DAYS, MAX_PER_OCCASION: MAX_PER_OCCASION, MAX_PROFILES: MAX_PROFILES,
       MAX_TEMPLATES: MAX_TEMPLATES, MAX_TEMPLATE_FOODS: MAX_TEMPLATE_FOODS, MAX_EXTRA: MAX_EXTRA,
       VARIETY_TARGET: VARIETY_TARGET, LANGS: LANGS, TIME_RE: TIME_RE, DEFAULT_TIMES: DEFAULT_TIMES,
+      FAST_MODES: FAST_MODES, FAST_SPEC: FAST_SPEC, FAST_HOURS_MIN: FAST_HOURS_MIN, FAST_HOURS_MAX: FAST_HOURS_MAX,
+      defaultFast: defaultFast, sanitizeFast: sanitizeFast, fastingFor: fastingFor, activeOccasions: activeOccasions,
+      needFor: needFor, fastStatus: fastStatus,
       FOOD_BY_ID: FOOD_BY_ID, ILL_BY_ID: ILL_BY_ID, RECIPE_BY_ID: RECIPE_BY_ID, OCC_IDS: OCC_IDS,
       keyOf: keyOf, parseKey: parseKey, addDays: addDays, todayKey: todayKey,
       emptyDay: emptyDay, defaultProfile: defaultProfile, defaultStore: defaultStore,

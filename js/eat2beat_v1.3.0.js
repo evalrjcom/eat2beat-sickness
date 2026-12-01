@@ -1,5 +1,5 @@
 /*!
- * eat2beat_v1.2.0.js — Eat2Beat Sickness UI (v1.2.0)
+ * eat2beat_v1.3.0.js — Eat2Beat Sickness UI (v1.3.0)
  * Vanilla JS, no dependencies. All DOM is built with createElement/textContent
  * (no innerHTML), so the strict CSP in index.html holds.
  *
@@ -13,11 +13,11 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.2.0';
+  const VERSION = '1.3.0';
   const STORE_KEY = 'e2b.v2';          // [v1.2.0] household store (schema 2)
   const LEGACY_KEY = 'e2b.state';      // v1.x single-user state, migrated on first run
-  const DATA_FILES = { foods: 'data/foods_v1.2.0.json', recipes: 'data/recipes_v1.2.0.json' };
-  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.2.0.json'; };
+  const DATA_FILES = { foods: 'data/foods_v1.3.0.json', recipes: 'data/recipes_v1.3.0.json' };
+  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.3.0.json'; };
   const OFF_API = 'https://world.openfoodfacts.org/api/v2/product/';
   const I18N = window.E2B_I18N;
   const t = I18N.t;
@@ -130,8 +130,17 @@
     if (!d && create) { d = C.emptyDay(); P().log[k] = d; }
     return d;
   }
+  // [v1.3.0] Stamp a day with how many eating occasions its fasting schedule needs (absent = 5).
+  // Done when food is logged (and when the schedule changes, for today only) so past days keep
+  // the rule they were eaten under and editing the schedule never rewrites history.
+  function syncNeed(k, day) {
+    if (!day) return;
+    const n = C.needFor(P().fast, k);
+    if (n < 5) day.need = n; else delete day.need;
+  }
   function addFood(k, occ, id, quiet) {
     const day = dayOf(k, true);
+    syncNeed(k, day);
     if (day[occ].indexOf(id) !== -1) return false;
     if (day[occ].length >= C.MAX_PER_OCCASION) { if (!quiet) toast(t('mealFull')); return false; }
     day[occ].push(id); save(); return true;
@@ -499,10 +508,103 @@
     });
   }
 
+  // ---------------- [v1.3.0] Fasting ----------------
+  let fastTicker = 0;
+  function dur(min) {
+    const hh = Math.floor(min / 60), mm = min % 60;
+    return hh ? t('durHM', { h: hh, m: mm }) : t('durM', { m: mm });
+  }
+  function fastLine(fast, st) {
+    if (!st) return t('fastPreview', { start: fast.start, end: fast.end, fast: fmtHours(fast.fastHours) });
+    if (st.state === 'before') return '⏳ ' + t('fastBefore', { time: fast.start, left: dur(st.minutes) });
+    if (st.state === 'open') return '🍽️ ' + t('fastOpen', { time: fast.end, left: dur(st.minutes) });
+    return '🌙 ' + t('fastAfter', { time: fast.end });
+  }
+  function fmtHours(x) { return (Math.round(x * 4) / 4).toLocaleString(fmtLocale()); }
+  /** Today's window card. The status line re-computes every 30 s while it stays on screen. */
+  function fastingStatusCard(fast, st) {
+    const line = h('p', { class: 'fast-line', role: 'status' }, fastLine(fast, st));
+    clearInterval(fastTicker);
+    if (st) fastTicker = setInterval(function () {
+      if (!line.isConnected) { clearInterval(fastTicker); return; }
+      const now = C.fastStatus(P().fast);
+      if (!now) { clearInterval(fastTicker); return; }
+      line.textContent = fastLine(fast, now);
+    }, 30000);
+    return h('section', { class: 'card fasting state-' + (st ? st.state : 'plan') },
+      h('div', { class: 'score-head' }, h('h3', null, '⏳ ' + t('fastDayTitle')),
+        h('span', { class: 'badge' }, fast.start + '–' + fast.end)),
+      line,
+      h('p', { class: 'muted small' }, t('fastPreview', { start: fast.start, end: fast.end, fast: fmtHours(fast.fastHours) }) + ' · ' +
+        t('fastSkips', { list: fast.skipped.map(occName).join(', ') })));
+  }
+  function weekdayName(d) {
+    // 2023-01-01 was a Sunday; d is a JS getDay() index.
+    return new Date(2023, 0, 1 + d).toLocaleDateString(fmtLocale(), { weekday: 'short' });
+  }
+  function fastModeName(m) { return m === 'breakfast' ? t('fastBreakfast') : m === 'lunch' ? t('fastLunch') : t('fastOff'); }
+  function fastingCard() {
+    const pr = P(), f = pr.fast;
+    const commit = function () {
+      pr.fast = C.sanitizeFast(f);
+      const tk = C.todayKey();
+      syncNeed(tk, dayOf(tk)); // today follows the new rule; earlier days keep theirs
+      ui.pendingPlan = null;
+      save(); scheduleReminders(); render();
+    };
+    const on = f.mode !== 'off';
+    const spec = on ? C.FAST_SPEC[f.mode] : null;
+    const opts = [];
+    if (spec) for (let m = spec.min; m <= spec.max; m += 30) {
+      const v = (m < 600 ? '0' : '') + Math.floor(m / 60) + ':' + (m % 60 ? '30' : '00');
+      opts.push(h('option', { value: v, selected: v === f.start }, v));
+    }
+    // An imported/out-of-grid start is clamped by fastingFor; show what will actually be used.
+    if (spec && !opts.some(function (o) { return o.selected; })) {
+      const eff = C.fastingFor(Object.assign({}, f, { days: [0, 1, 2, 3, 4, 5, 6] }), C.todayKey()).start;
+      opts.forEach(function (o) { o.selected = o.value === eff; });
+    }
+    const today = C.todayKey();
+    // Preview the next fasting day (today if it is one).
+    let prev = null;
+    if (on) for (let i = 0; i < 7 && !prev; i++) prev = C.fastingFor(f, C.addDays(today, i));
+    return h('section', { class: 'card', id: 'fasting-card' },
+      h('h2', null, '⏳ ' + t('fasting')),
+      h('p', { class: 'muted small' }, t('fastingIntro')),
+      h('label', { class: 'field' }, h('span', null, t('fastMode')),
+        h('select', { class: 'select', id: 'fast-mode', onchange: function (e) {
+          f.mode = e.target.value;
+          if (f.mode !== 'off') { f.start = C.FAST_SPEC[f.mode].def; if (!f.days.length) f.days = [0, 1, 2, 3, 4, 5, 6]; }
+          commit();
+        } }, C.FAST_MODES.map(function (m) { return h('option', { value: m, selected: f.mode === m }, fastModeName(m)); }))),
+      on ? [
+        h('div', { class: 'time-grid' },
+          h('label', { class: 'field' }, h('span', null, t('fastFirstMeal')),
+            h('select', { class: 'select', id: 'fast-start', onchange: function (e) { f.start = e.target.value; commit(); } }, opts)),
+          h('label', { class: 'field' }, h('span', null, t('fastWindow')),
+            h('select', { class: 'select', id: 'fast-hours', onchange: function (e) { f.hours = Number(e.target.value); commit(); } },
+              [6, 7, 8, 9, 10, 11, 12].map(function (n) { return h('option', { value: String(n), selected: f.hours === n }, t('fastHoursN', { n: n })); })))),
+        h('div', { class: 'field' }, h('span', null, t('fastDays')),
+          h('div', { class: 'chips' }, [1, 2, 3, 4, 5, 6, 0].map(function (d) {
+            const sel = f.days.indexOf(d) !== -1;
+            return h('button', { class: 'btn small' + (sel ? ' primary' : ''), type: 'button', 'aria-pressed': String(sel), onclick: function () {
+              if (sel && f.days.length === 1) { toast(t('fastNoDays')); return; }
+              toggleIn(f.days, d); commit();
+            } }, weekdayName(d));
+          }))),
+        prev ? h('div', { class: 'fast-preview' },
+          h('p', null, h('strong', null, t('fastPreview', { start: prev.start, end: prev.end, fast: fmtHours(prev.fastHours) }))),
+          h('ul', { class: 'bullets small' }, prev.occasions.map(function (o) { return h('li', null, prev.times[o] + ' — ' + occName(o)); })),
+          h('p', { class: 'muted small' }, t('fastSkips', { list: prev.skipped.map(occName).join(', ') }))) : null,
+        h('p', { class: 'muted small' }, t('fastCalNote'))
+      ] : null,
+      h('p', { class: 'disclaimer small' }, '⚠︎ ' + t('fastCaution')));
+  }
+
   // ---------------- Day planner card ----------------
   function makePlan(k) {
     const pr = P();
-    const slots = C.planDay({ favorites: pr.favorites, focus: C.effectiveFocus(pr), existing: dayOf(k) });
+    const slots = C.planDay({ favorites: pr.favorites, focus: C.effectiveFocus(pr), existing: dayOf(k), occasions: C.activeOccasions(pr.fast, k) });
     const n = C.OCC_IDS.reduce(function (a, o) { return a + slots[o].length; }, 0);
     if (!n) { ui.pendingPlan = null; toast(t('dayAlreadyComplete')); render(); return; }
     ui.pendingPlan = { key: k, slots: slots };
@@ -517,6 +619,8 @@
     const sc = C.scoreDay(day);
     const str = C.streak(pr.log, tk);
     const variety = C.weeklyVariety(pr.log, k);
+    const fast = C.fastingFor(pr.fast, k);                       // [v1.3.0] null when not a fasting day
+    const need = fast ? fast.occasions.length : 5;
 
     const nav = h('div', { class: 'date-nav' },
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': t('prevDay'), onclick: function () { ui.dateKey = C.addDays(k, -1); ui.pendingPlan = null; render(); } }, '‹'),
@@ -529,7 +633,7 @@
         str ? h('span', { class: 'badge streak' }, '🔥 ' + t('streakDays', { n: str })) : null),
       meter(t('foods'), sc.foods, 5, 'm-foods'),
       meter(t('defenseSystems'), sc.systemCount, 5, 'm-sys'),
-      meter(t('mealsSnacks'), sc.occasions, 5, 'm-occ'),
+      meter(t('mealsSnacks'), sc.occasions, need, 'm-occ'),
       h('div', { class: 'chips' }, D.SYSTEM_ORDER.map(function (s) {
         return h('button', { class: 'chip-btn', type: 'button', onclick: function () { openSystem(s); } }, sysChip(s, { short: true, off: !sc.systems.has(s) }));
       })));
@@ -544,10 +648,12 @@
     // [v1.2.0] "Missing today" nudge after the configured hour.
     let nudge = null;
     const hour = new Date().getHours();
-    if (k === tk && hour >= S.settings.nudgeHour && !sc.complete) {
+    const fstat = k === tk ? C.fastStatus(pr.fast) : null;
+    // [v1.3.0] Never nudge someone to eat while they are fasting; quick-adds go to an active meal.
+    if (k === tk && hour >= S.settings.nudgeHour && !sc.complete && (!fstat || fstat.state === 'open')) {
       const miss = C.missingSystems(day);
       const picks = C.nudgeFoods(day, pr.favorites, 3);
-      const occ = C.occasionForHour(hour);
+      const occ = C.occasionForHour(hour, fast && fast.occasions);
       if (miss.length && picks.length) nudge = h('section', { class: 'card nudge', role: 'status' },
         h('h3', null, '⏰ ' + t('nudgeTitle')),
         h('div', { class: 'chips' }, miss.map(function (s) { return sysChip(s, { short: true }); })),
@@ -558,6 +664,8 @@
             h('span', null, '+ ' + f.name), sysDots(f.sys));
         })));
     }
+
+    const fastCard = fast ? fastingStatusCard(fast, fstat) : null;
 
     let planCard = null;
     if (ui.pendingPlan && ui.pendingPlan.key === k) {
@@ -580,9 +688,13 @@
 
     const meals = D.OCCASIONS.map(function (o) {
       const list = (day && day[o.id]) || [];
-      return h('section', { class: 'card meal' + (list.length ? ' has' : '') },
+      // [v1.3.0] Skipped meals are greyed but still usable (a schedule is a plan, not a lock).
+      const skipped = fast && fast.skipped.indexOf(o.id) !== -1;
+      return h('section', { class: 'card meal' + (list.length ? ' has' : '') + (skipped ? ' skipped' : '') },
         h('div', { class: 'meal-head' },
-          h('h3', null, o.icon + ' ' + o.name),
+          h('h3', null, o.icon + ' ' + o.name,
+            fast && !skipped ? h('span', { class: 'meal-time' }, ' · ' + fast.times[o.id]) : null,
+            skipped ? h('span', { class: 'badge skip' }, t('skippedFasting')) : null),
           h('div', { class: 'meal-actions' },
             list.length ? h('button', { class: 'btn small ghost', type: 'button', 'aria-label': t('saveAsTemplate') + ': ' + o.name,
               onclick: function () { promptSheet(t('nameTemplate'), t('templateName'), o.name, function (name) { saveTemplate(name, list); }); } }, '⭐') : null,
@@ -596,7 +708,7 @@
         })) : h('p', { class: 'muted small' }, t('nothingLogged')));
     });
 
-    return h('div', { class: 'view' }, nav, score, nudge,
+    return h('div', { class: 'view' }, nav, fastCard, score, nudge,
       planCard || (sc.complete ? null : h('button', { class: 'btn block plan-btn', type: 'button', onclick: function () { makePlan(k); } },
         '✨ ' + (sc.foods ? t('finishDay') : t('planDay')))),
       meals, varietyCard,
@@ -650,7 +762,7 @@
     const w = pr.week;
     const stale = !w || C.addDays(w.start, 6) < tk;
     const makeWeek = function () {
-      pr.week = C.planWeek({ favorites: pr.favorites, focus: C.effectiveFocus(pr), log: pr.log, start: tk });
+      pr.week = C.planWeek({ favorites: pr.favorites, focus: C.effectiveFocus(pr), log: pr.log, start: tk, fast: pr.fast });
       S.shared.grocery.checked = [];
       save(); toast(t('weekPlanned')); render();
     };
@@ -672,8 +784,10 @@
         const sc = C.scoreDay(d);
         const past = k < tk;
         const logged = dayOf(k);
+        const fd = C.fastingFor(pr.fast, k); // [v1.3.0]
         return h('section', { class: 'card day-plan' + (past ? ' past' : '') + (k === tk ? ' today' : '') },
-          h('div', { class: 'score-head' }, h('h3', null, prettyDate(k)), sysDots(Array.from(sc.systems), t('defenseSystems'))),
+          h('div', { class: 'score-head' }, h('h3', null, prettyDate(k),
+            fd ? h('span', { class: 'badge fast-badge' }, '⏳ ' + fd.start + '–' + fd.end) : null), sysDots(Array.from(sc.systems), t('defenseSystems'))),
           D.OCCASIONS.filter(function (o) { return d[o.id].length; }).map(function (o) {
             return h('div', { class: 'plan-row' }, h('span', { class: 'plan-occ' }, o.icon + ' ' + o.name),
               h('span', null, d[o.id].map(function (id) {
@@ -690,8 +804,10 @@
               // Re-plan one day, keeping anything already logged; penalise the rest of the week for variety.
               const others = new Set();
               days.forEach(function (x) { if (x !== k) C.OCC_IDS.forEach(function (o) { w.days[x][o].forEach(function (id) { others.add(id); }); }); });
-              const add = C.planDay({ favorites: pr.favorites, focus: C.effectiveFocus(pr), existing: logged || null, penalize: others });
+              const occ = C.activeOccasions(pr.fast, k);
+              const add = C.planDay({ favorites: pr.favorites, focus: C.effectiveFocus(pr), existing: logged || null, penalize: others, occasions: occ });
               const merged = C.emptyDay();
+              if (occ.length < 5) merged.need = occ.length;
               C.OCC_IDS.forEach(function (o) { merged[o] = ((logged && logged[o]) || []).concat(add[o]); });
               w.days[k] = merged; save(); render();
             } }, '🔀 ' + t('shuffle'))));
@@ -875,14 +991,15 @@
       h('section', { class: 'card' },
         h('h2', null, t('framework')),
         h('ol', { class: 'bullets' }, h('li', null, t('fw1')), h('li', null, t('fw2')), h('li', null, t('fw3'))),
-        h('p', { class: 'muted small' }, t('fwNote'))),
+        h('p', { class: 'muted small' }, t('fwNote')),
+        h('p', { class: 'muted small' }, '⏳ ' + t('fwFast'))),
       h('p', { class: 'disclaimer small' }, t('illDisclaimer')));
   }
 
   // ---------------- Views: More ----------------
   function viewMore() {
     return h('div', { class: 'view' },
-      householdCard(), insightsCard(), reportCard(), remindersCard(), languageCard(),
+      householdCard(), fastingCard(), insightsCard(), reportCard(), remindersCard(), languageCard(),
       installCard(), dataCard(), aboutCard());
   }
   function householdCard() {
@@ -915,6 +1032,7 @@
     S.active = pid; ui.pendingPlan = null; ui.dateKey = null; save();
     toast(t('switchedTo', { name: S.profiles[pid].name }));
     render(); renderProfileBtn();
+    scheduleReminders(); // [v1.3.0] fasting schedules are per person
   }
   function openProfileSwitcher() {
     openSheet('👥 ' + t('household'), h('div', { class: 'list' },
@@ -972,6 +1090,7 @@
   }
 
   // ---------------- Doctor report (print to PDF / download) ----------------
+  function nextFastKey(fast) { const tk = C.todayKey(); for (let i = 0; i < 7; i++) { const k = C.addDays(tk, i); if (C.fastingFor(fast, k)) return k; } return tk; }
   function buildReport(days) {
     const pr = P();
     const to = C.todayKey(), from = C.addDays(to, -(days - 1));
@@ -990,6 +1109,9 @@
         row(t('distinctFoods'), String(st.distinctFoods)))),
       h('h2', null, t('coverageBySystem')),
       h('table', null, h('tbody', null, D.SYSTEM_ORDER.map(function (s) { return row(D.SYSTEMS[s].name, pct(st.perSystem[s]) + ' ' + t('ofLoggedDays')); }))),
+      pr.fast.mode !== 'off' ? [h('h2', null, t('fasting')), h('p', null, t('fastReportLine', {
+        mode: fastModeName(pr.fast.mode), start: (C.fastingFor(pr.fast, nextFastKey(pr.fast)) || {}).start || pr.fast.start,
+        end: (C.fastingFor(pr.fast, nextFastKey(pr.fast)) || {}).end || '', days: pr.fast.days.length === 7 ? t('everyDay') : [1, 2, 3, 4, 5, 6, 0].filter(function (d) { return pr.fast.days.indexOf(d) !== -1; }).map(weekdayName).join(', ') }))] : null,
       pr.family.length || pr.focus.length ? [h('h2', null, t('healthFocus')),
         pr.family.length ? h('p', null, t('familyHistory') + ': ' + pr.family.map(function (id) { return C.ILL_BY_ID.get(id).name; }).join(', ')) : null,
         pr.focus.length ? h('p', null, t('focusAreas') + ': ' + pr.focus.map(function (id) { return C.ILL_BY_ID.get(id).name; }).join(', ')) : null] : null,
@@ -1051,15 +1173,33 @@
     clearTimeout(remTimer); clearTimeout(nudgeTimer);
     if (!S || !S.settings.reminders.enabled) return;
     const times = S.settings.reminders.times;
+    // [v1.3.0] Build today's and tomorrow's reminder list from the fasting schedule (shifted meal
+    // times, skipped meals dropped, plus a "window closes" alert) and arm only the soonest one.
+    const now = new Date(), tk = C.todayKey(now);
     let next = null, wait = Infinity;
-    C.OCC_IDS.forEach(function (o) { const ms = msUntil(times[o]); if (ms < wait) { wait = ms; next = o; } });
-    remTimer = setTimeout(function () {
-      const d = dayOf(C.todayKey());
-      if (!d || !d[next].length) notify(t('reminderTitle', { occ: occName(next) }), t('reminderBody'), 'e2b-' + next);
+    [0, 1].forEach(function (off) {
+      const k = C.addDays(tk, off), base = C.parseKey(k);
+      const fd = C.fastingFor(P().fast, k);
+      const list = fd ? fd.occasions.map(function (o) { return [o, fd.times[o]]; }).concat([['close', fd.end]])
+        : C.OCC_IDS.map(function (o) { return [o, times[o]]; });
+      list.forEach(function (x) {
+        const pt = x[1].split(':').map(Number);
+        const ms = new Date(base.getFullYear(), base.getMonth(), base.getDate(), pt[0], pt[1], 0, 0) - now;
+        if (ms > 0 && ms < wait) { wait = ms; next = { occ: x[0], key: k }; }
+      });
+    });
+    if (next) remTimer = setTimeout(function () {
+      if (next.occ === 'close') notify('⏳ ' + t('windowCloses'), t('fastCloseBody'), 'e2b-close');
+      else {
+        const d = dayOf(next.key);
+        if (!d || !d[next.occ].length) notify(t('reminderTitle', { occ: occName(next.occ) }), t('reminderBody'), 'e2b-' + next.occ);
+      }
       scheduleReminders();
     }, Math.min(wait, 2147483000));
     const nh = (S.settings.nudgeHour < 10 ? '0' : '') + S.settings.nudgeHour + ':00';
     nudgeTimer = setTimeout(function () {
+      const fs = C.fastStatus(P().fast);
+      if (fs && fs.state !== 'open') { scheduleReminders(); return; } // [v1.3.0] no "eat now" nudge while fasting
       const miss = C.missingSystems(dayOf(C.todayKey()));
       if (miss.length) notify('⏰ ' + t('nudgeTitle'), miss.map(function (s) { return D.SYSTEMS[s].name; }).join(', '), 'e2b-nudge');
       scheduleReminders(); // re-arm for tomorrow
@@ -1078,9 +1218,10 @@
     return h('section', { class: 'card' },
       h('h2', null, '⏰ ' + t('reminders')),
       h('p', { class: 'muted small' }, t('remindersIntro')),
+      P().fast.mode !== 'off' ? h('p', { class: 'muted small' }, '⏳ ' + t('remindersFastNote')) : null,
       h('button', { class: 'btn primary block', type: 'button', onclick: function () {
-        const labels = {}; D.OCCASIONS.forEach(function (o) { labels[o.id] = o.name; });
-        downloadFile(C.buildICS({ times: r.times, labels: labels, body: t('reminderBody') }), 'eat2beat-reminders.ics', 'text/calendar');
+        const labels = { windowCloses: t('windowCloses') }; D.OCCASIONS.forEach(function (o) { labels[o.id] = o.name; });
+        downloadFile(C.buildICS({ times: r.times, labels: labels, body: t('reminderBody'), fast: P().fast }), 'eat2beat-reminders.ics', 'text/calendar');
       } }, '📆 ' + t('addCalendar')),
       h('label', { class: 'check-row' }, toggle, h('span', null, t('inAppReminders'))),
       h('div', { class: 'time-grid' }, D.OCCASIONS.map(function (o) {
@@ -1195,7 +1336,7 @@
     const showMatches = function (title, ids, sub) {
       const sel = new Set(ids);
       const k = curKey();
-      let occ = C.occasionForHour(new Date().getHours());
+      let occ = C.occasionForHour(new Date().getHours(), C.activeOccasions(P().fast, k));
       const occSel = h('select', { class: 'select', 'aria-label': t('meal'), onchange: function (e) { occ = e.target.value; } },
         D.OCCASIONS.map(function (o) { return h('option', { value: o.id, selected: o.id === occ }, o.icon + ' ' + o.name); }));
       results.replaceChildren(h('div', { class: 'card' },

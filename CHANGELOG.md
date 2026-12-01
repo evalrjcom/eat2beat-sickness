@@ -1,5 +1,35 @@
 # Changelog — Eat2Beat Sickness
 
+## v1.3.0 — 2026-12-01
+### Added
+- **Fasting schedule (time-restricted eating), per person** under *More → ⏳ Fasting schedule*:
+  - **Delayed breakfast:** first meal between 08:00 and 12:00 (default 10:00); the morning snack is skipped, leaving 4 eating occasions.
+  - **Delayed lunch:** breakfast and the morning snack are skipped; the first meal is lunch, between 11:00 and 15:00 (default 12:30), leaving 3 eating occasions.
+  - Eating window of 6–12 h, ending by 22:00 at the latest, so the overnight fast is 12–18 h. Longer fasts are deliberately not offered.
+  - Choose the weekdays it applies to (for example weekdays only).
+  - A preview of the meal times and skipped meals, and a safety caution (pregnancy or breastfeeding, under-18s, a history of eating disorders, insulin or other glucose-lowering medicine).
+- **Today on a fasting day:**
+  - A window card with a live status: *fasting until X*, *open until Y (time left)* or *closed*.
+  - Skipped meals are greyed and marked *Skipped — fasting*, but you can still log into them.
+  - Meal headers show the scheduled times.
+  - The meals meter targets 4 or 3 instead of 5; the goal stays **5 foods across 5 systems**.
+  - The "missing today" nudge only appears while the window is open, and its quick-add goes to an active meal.
+- **Planner:** *Plan my day* and the week plan fill only active meals on fasting days and still produce complete 5×5×5 days. Fasting days in the week plan get a ⏳ badge.
+- **Reminders and calendar:**
+  - On fasting days, in-app reminders follow the shifted meal times, drop skipped meals and add a "window closes" alert.
+  - No nudge fires while you're fasting.
+  - The calendar file splits events by weekday (`RRULE:FREQ=WEEKLY;BYDAY=…`): normal-day meals on other days, and shifted meals plus a window-close alarm on fasting days.
+- **Doctor report:** includes the fasting schedule.
+- **Languages:** fasting strings in Spanish and Chinese.
+
+### Changed
+- `scoreDay()` treats a day as complete when it has 5 foods, all 5 systems and **at least `need`** eating occasions.
+  - `need` is stored on the day (3 or 4) when food is logged on a fasting day.
+  - Earlier days keep the rule they were logged under, so changing the schedule never rewrites streaks.
+- `planDay({occasions})`, `planWeek({fast})`, `occasionForHour(h, active)` and `buildICS({fast})` take the new optional arguments. Without them they behave exactly as in v1.2.0.
+- Store: profiles gain `fast`, and days may carry `need`. Both are validated by `sanitizeStore()`. Older stores and backups load unchanged (fasting off).
+
+
 ## v1.2.0 — 2026-12-01
 ### Added
 - **Weekly variety score:** different plant foods in the last 7 days, toward a goal of 30.

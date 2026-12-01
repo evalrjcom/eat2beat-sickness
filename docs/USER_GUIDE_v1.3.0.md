@@ -1,4 +1,4 @@
-# Eat2Beat Sickness v1.2.0 — User Guide
+# Eat2Beat Sickness v1.3.0 — User Guide
 
 ## 1. Install it on your phone
 Open the app's web address in your phone's browser.
@@ -38,6 +38,11 @@ The five coloured dots next to each food show which systems it supports.
 5. **🌈 Weekly variety** counts the different plant foods you've eaten in the last 7 days. The goal is 30.
 6. **⭐** on a meal saves it as a template.
 7. Use **‹ ›** to move between days, or tap the date to jump back to today.
+8. **⏳ On a fasting day** (see *More → Fasting schedule*):
+   - A card at the top shows whether you are fasting, how long the eating window stays open, or that it has closed.
+   - Skipped meals are greyed and marked *Skipped — fasting*. You can still log into them if you ate anyway.
+   - Each active meal shows its scheduled time.
+   - The *Meals & snacks* meter counts to 4 (delayed breakfast) or 3 (delayed lunch). You still need **5 foods across all 5 systems** for a complete day; you just eat them in fewer meals.
 
 ## 4. Foods and scanning
 - Search ignores accents and punctuation. In Spanish or Chinese you can search in either that language or English.
@@ -73,10 +78,22 @@ The five coloured dots next to each food show which systems it supports.
   - Each person has their own log, favorites, risk profile and week plan.
   - Templates and the grocery list are shared.
   - Switch people with the round initial button at the top right.
+- **⏳ Fasting schedule:** set per person.
+  1. **Schedule:** *Off*, *Delayed breakfast* (the morning snack is skipped) or *Delayed lunch* (breakfast and the morning snack are skipped).
+  2. **First meal at:** 08:00–12:00 for breakfast, 11:00–15:00 for lunch.
+  3. **Eating window:** 6–12 hours. The window always closes by 22:00, so your overnight fast is 12–18 hours.
+  4. **Fasting days:** tap days to switch them on or off, for example weekdays only.
+
+  The preview lists your meal times. *Plan my day*, the week plan, in-app reminders and the calendar file all follow the schedule. Changing the schedule only affects today and later; past days keep their result.
+
+  If you change the schedule after adding reminders to your calendar, delete the old Eat2Beat events first, then add them again.
+
+  **Safety:** don't fast without your clinician's agreement if you are pregnant or breastfeeding, under 18, have had an eating disorder, or take insulin or other glucose-lowering medicine. Stop if you feel dizzy, faint or unwell. Water, plain tea and black coffee are fine while fasting.
 - **📊 Insights:** current and best streak, and a month heatmap (darker means more systems covered, a gold ring marks a complete day; tap a day to open it). It also shows how often each system was covered that month.
 - **🩺 Report for your doctor:** a one-page summary of the last 30 or 90 days. It covers days logged, system coverage, most frequent foods, foods with cautions, and any family history and focus. Use **Print / save PDF** and choose *Save as PDF*, or **Download** to get an HTML file.
 - **⏰ Reminders:**
   - **Add 5 daily reminders to my calendar** downloads a calendar file. Open it and your phone's calendar alerts you at each meal time, even when the app is closed. **This is the reliable option.**
+  - With a fasting schedule, the calendar file uses the shifted times on fasting days, leaves out skipped meals and adds an *Eating window closes* alarm.
   - **In-app reminders** only work while the app is open or was used recently, because phones pause web apps in the background.
 - **🌐 Language:** English, Español, 中文（简体）.
 - **💾 Your data:**

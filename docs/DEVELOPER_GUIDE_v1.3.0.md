@@ -1,28 +1,28 @@
-# Eat2Beat Sickness v1.2.0 — Developer Guide
+# Eat2Beat Sickness v1.3.0 — Developer Guide
 
 ## Architecture
 Plain browser JavaScript: no frameworks, no build step, no dependencies. Four scripts load in order:
 
-1. `js/eat2beat-i18n_v1.2.0.js` → `window.E2B_I18N`: `t(key, vars)`, `setLocale(code, ui)`, `lang()`, `EN_KEYS`.
+1. `js/eat2beat-i18n_v1.3.0.js` → `window.E2B_I18N`: `t(key, vars)`, `setLocale(code, ui)`, `lang()`, `EN_KEYS`.
    - English strings are built in.
    - Lookup order is active locale → English → the key itself.
    - `setLocale` only accepts string values for known keys, so a bad locale file can't add keys or break the UI.
-2. `js/eat2beat-data_v1.2.0.js` → `window.E2B_DATA_FACTORY.build(foodsJson, recipesJson, locale)`.
+2. `js/eat2beat-data_v1.3.0.js` → `window.E2B_DATA_FACTORY.build(foodsJson, recipesJson, locale)`.
    - Holds the static definitions: systems, categories, occasions, cautions, illnesses and aisles.
    - Validates every JSON row: id regex, known category, `ARMDI` systems, de-duplication.
    - Overlays translations and returns a frozen dataset.
-3. `js/eat2beat-core_v1.2.0.js` → `window.E2B_CORE_FACTORY(D)`.
+3. `js/eat2beat-core_v1.3.0.js` → `window.E2B_CORE_FACTORY(D)`.
    - Pure logic with no DOM access, so the tests run it in Node via `vm`.
-4. `js/eat2beat_v1.2.0.js` → the UI.
+4. `js/eat2beat_v1.3.0.js` → the UI.
    - Async boot, hash router (`#today`, `#foods`, `#plan`, `#prevent`, `#more`; the v1.x links `#illness` and `#systems` map to `#prevent`).
    - One `<dialog>` bottom sheet.
 
 ### Data on demand
 | File | Contents |
 |---|---|
-| `data/foods_v1.2.0.json` | `{version, rows: [[id, name, category, "ARMDI", note, cautions[], aliases[]], …]}`; aliases are ingredient-label synonyms for matching |
-| `data/recipes_v1.2.0.json` | `{version, recipes: [{id, name, occ[], minutes, ingredients[foodId], steps[]}]}` |
-| `data/i18n_es_v1.2.0.json`, `data/i18n_zh_v1.2.0.json` | `{ui: {...}, data: {categories, occasions, aisles, cautions, systems, foods: {id: [name, note]}, illnesses: {id: {name, summary, habits[], keyNotes[]}}, recipes: {id: [name, steps[]]}}}` |
+| `data/foods_v1.3.0.json` | `{version, rows: [[id, name, category, "ARMDI", note, cautions[], aliases[]], …]}`; aliases are ingredient-label synonyms for matching |
+| `data/recipes_v1.3.0.json` | `{version, recipes: [{id, name, occ[], minutes, ingredients[foodId], steps[]}]}` |
+| `data/i18n_es_v1.3.0.json`, `data/i18n_zh_v1.3.0.json` | `{ui: {...}, data: {categories, occasions, aisles, cautions, systems, foods: {id: [name, note]}, illnesses: {id: {name, summary, habits[], keyNotes[]}}, recipes: {id: [name, steps[]]}}}` |
 
 How the files are loaded:
 - Boot fetches foods and recipes, plus the locale file when the language isn't English.
@@ -30,14 +30,15 @@ How the files are loaded:
 - A failed load shows a retry card. A missing locale falls back to English.
 - `index.html` preloads the foods file. `sw.js` precaches all four data files, so the app works offline after one visit.
 
-The locale files are **generated**: edit `tools/i18n/<lang>.py`, then run `python3 tools/i18n/build_i18n_v1.2.0.py`. The script fails if any food, recipe, note or step count is missing.
+The locale files are **generated**: edit `tools/i18n/<lang>.py`, then run `python3 tools/i18n/build_i18n_v1.3.0.py`. The script fails if any food, recipe, note or step count is missing.
 
 ### Store (schema 2, `localStorage['e2b.v2']`)
 ```json
 { "schema": 2, "active": "p1", "order": ["p1"],
   "profiles": { "p1": { "name": "Me", "favorites": [], "focus": [], "family": [],
                         "log": { "YYYY-MM-DD": { "b": [], "s1": [], "l": [], "s2": [], "d": [] } },
-                        "week": null } },
+                        "week": null,
+                        "fast": { "mode": "off", "start": "10:00", "hours": 8, "days": [0,1,2,3,4,5,6] } } },
   "shared": { "templates": [{ "id": "t…", "name": "", "foods": [] }],
               "grocery": { "checked": [], "extra": [{ "id": "x…", "text": "", "done": false }], "scope": "me" } },
   "settings": { "lang": "en", "nudgeHour": 15, "reminders": { "enabled": false, "times": { "b": "08:00", … } } } }
@@ -58,6 +59,8 @@ The locale files are **generated**: edit `tools/i18n/<lang>.py`, then run `pytho
 | Times | must match `HH:MM` |
 | Language | `en`, `es` or `zh` |
 | Grocery `done` | strict boolean |
+| `fast` *(v1.3.0)* | `mode` ∈ `off`/`breakfast`/`lunch`; `start` `HH:MM`; `hours` integer 6–12; `days` unique integers 0–6 (JS `getDay`), sorted; no days → `off` |
+| Day `need` *(v1.3.0)* | integer 3 or 4 only; anything else is dropped (= 5) |
 
 - Unknown keys, including `__proto__`, are dropped.
 - Unparseable JSON is copied to `<key>.corrupt` before defaults load.
@@ -86,6 +89,26 @@ The same picker serves meals and the template builder.
 
 `effectiveFocus(profile)` = `focus ∪ family`.
 
+### Fasting schedule (v1.3.0)
+`FAST_SPEC` defines each mode's active occasions and start range:
+
+| Mode | Active occasions | Skipped | First-meal range | Default |
+|---|---|---|---|---|
+| `breakfast` | b, l, s2, d | s1 | 08:00–12:00 | 10:00 |
+| `lunch` | l, s2, d | b, s1 | 11:00–15:00 | 12:30 |
+
+`fastingFor(fast, key)` returns `null` when the mode is off or `key`'s weekday isn't selected. Otherwise it returns `{mode, occasions, skipped, times, start, end, startMin, endMin, hours, fastHours}`:
+- The start is clamped to the mode's range, and the window is trimmed so it ends by 22:00 (`LATEST_END`), which keeps the fast at 12–18 h.
+- Meal times sit on a 15-minute grid: the first at the start, the middle ones at 35%/62% (4 meals) or 50% (3 meals) of the window, dinner 45 min before the end. They are strictly increasing; the tests sweep every start and length.
+
+Related helpers: `activeOccasions(fast, key)`, `needFor(fast, key)`, and `fastStatus(fast, now)` → `{state: 'before'|'open'|'after', minutes, sched}`.
+
+**Scoring.** A day object may carry `need` (3 or 4). `scoreDay` sets `complete = foods ≥ 5 && systems = 5 && occasions ≥ need`. The UI stamps `need` in `addFood()` (and for today when the schedule changes), so history is never re-scored when the schedule is edited later.
+
+**Planner.** `planDay({occasions})` filters the pool to foods that fit an active occasion and only assigns and fills active occasions. `planWeek({fast})` passes each day's active occasions and sets `need` on fasting days. Not passing them gives v1.2.0 behaviour.
+
+**Calendar.** `buildICS({fast})` emits normal-day events with `BYDAY` set to the non-fasting weekdays, and `eat2beat-fast-*` events (active meals plus `fast-close`) with `BYDAY` set to the fasting weekdays. When a set covers all 7 days it uses `FREQ=DAILY`. Each set's `DTSTART` is moved to its first matching date, because RFC 5545 requires DTSTART to be an occurrence.
+
 ### Other core functions
 | Function | Notes |
 |---|---|
@@ -97,7 +120,7 @@ The same picker serves meals and the template builder.
 | `monthGrid(log, y, m)` | Monday-first cells. `rangeStats(log, from, to)` gives days, logged, complete, average systems, per-system counts, top foods and caution days; an inverted range returns empty. |
 | `riskSummary(ill, log, k)` | Over 7 days: days on which all of the illness's systems were covered, per-system days, key foods eaten. |
 | `matchIngredients(text)` | Strips `STOP_PHRASES` (lecithins and refined oils), then matches the longest keys first and consumes their spans so "olive oil" can't also match "olives". Latin keys need word boundaries and at least 3 characters (plurals are folded). CJK keys match as substrings and need at least 2 characters (大蒜). Keys come from the English name, the localized name and the aliases. |
-| `buildICS({times, labels, body, now})` | 5 `VEVENT`s with `RRULE:FREQ=DAILY` and a `VALARM` at the event time. Uses floating local times (no TZID), so alarms follow the phone's clock. Text is escaped per RFC 5545, and lines are **folded at 75 UTF-8 octets** without splitting a code point. |
+| `buildICS({times, labels, body, now, fast})` | Without `fast`: 5 `VEVENT`s with `RRULE:FREQ=DAILY` and a `VALARM` at the event time. Uses floating local times (no TZID), so alarms follow the phone's clock. Text is escaped per RFC 5545, and lines are **folded at 75 UTF-8 octets** without splitting a code point. |
 
 ### Barcode scanning
 | Input | Route |
@@ -120,7 +143,7 @@ Without a push server, the web platform can't schedule notifications reliably:
 
 The app therefore offers two paths:
 1. **The calendar `.ics` export** — the dependable path. The OS calendar fires the alarms.
-2. **In-app reminders** — `setTimeout` to the next meal time and to the nudge hour. They are re-armed on `visibilitychange`, show through `registration.showNotification` when permission is granted, and fall back to a toast otherwise. `sw.js` handles `notificationclick` by focusing or opening a same-origin window.
+2. **In-app reminders** — `setTimeout` to the next meal time and to the nudge hour. *(v1.3.0)* The next event is picked from today's and tomorrow's schedules, so fasting days use the shifted times, skip dropped meals and add a window-close alert; the nudge is suppressed outside the eating window. They are re-armed on `visibilitychange`, show through `registration.showNotification` when permission is granted, and fall back to a toast otherwise. `sw.js` handles `notificationclick` by focusing or opening a same-origin window.
 
 A real push setup would need Web Push (VAPID keys plus a small server that stores subscriptions). That is out of scope for a static, no-backend app.
 
@@ -144,10 +167,10 @@ A real push setup would need Web Push (VAPID keys plus a small server that store
 
 ### Running tests locally
 ```bash
-node tests/validate_v1.2.0.mjs                    # 16 suites
-TZ=Australia/Lord_Howe node tests/validate_v1.2.0.mjs
+node tests/validate_v1.3.0.mjs                    # 20 suites
+TZ=Australia/Lord_Howe node tests/validate_v1.3.0.mjs
 python3 -m http.server 8765 &                     # then:
-python3 tests/e2e_v1.2.0.py http://localhost:8765/   # needs: pip install playwright && playwright install chromium
+python3 tests/e2e_v1.3.0.py http://localhost:8765/   # needs: pip install playwright && playwright install chromium
 ```
 
 ## Releasing a new version (keep every reference in sync)

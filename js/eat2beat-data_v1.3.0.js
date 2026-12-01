@@ -1,9 +1,9 @@
 /*!
- * eat2beat-data_v1.2.0.js — Eat2Beat Sickness dataset factory (v1.2.0)
- * [v1.2.0] Foods and recipes moved to data/foods_v1.2.0.json and
- * data/recipes_v1.2.0.json (loaded on demand, cached offline). This file keeps
+ * eat2beat-data_v1.3.0.js — Eat2Beat Sickness dataset factory (v1.3.0)
+ * [v1.2.0] Foods and recipes moved to data/foods_v1.3.0.json and
+ * data/recipes_v1.3.0.json (loaded on demand, cached offline). This file keeps
  * the static definitions and builds the frozen dataset, with optional
- * translations from data/i18n_<lang>_v1.2.0.json.
+ * translations from data/i18n_<lang>_v1.3.0.json.
  * Foods, health-defense systems, and preventable-illness mappings for
  * Dr. William W. Li's 5x5x5 framework ("Eat to Beat Disease", 2019).
  *
@@ -388,7 +388,7 @@
       }));
     });
     return Object.freeze({
-      VERSION: '1.2.0',
+      VERSION: '1.3.0',
       SYSTEMS: Object.freeze(loc.systems),
       SYSTEM_ORDER: Object.freeze(['A', 'R', 'M', 'D', 'I']),
       CATEGORIES: Object.freeze(loc.categories),
