@@ -1,5 +1,5 @@
-// validate_v1.2.0.mjs — Eat2Beat Sickness v1.2.0 test suite.
-// Run: node tests/validate_v1.2.0.mjs   (Node 18+, no dependencies)
+// validate_v1.3.0.mjs — Eat2Beat Sickness v1.3.0 test suite.
+// Run: node tests/validate_v1.3.0.mjs   (Node 18+, no dependencies)
 // [v1.2.0] Loads the data/core factories with the on-demand JSON files, and covers
 // the new features: store migration, variety, nudges, week plans, grocery, recipes,
 // insights, risk summaries, label matching, calendar export and i18n coverage.
@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => readFileSync(join(root, f), 'utf8');
 const json = (f) => JSON.parse(read(f));
@@ -315,6 +315,96 @@ test('i18n: es/zh cover every UI key and placeholder; data overlays apply', () =
   assert.equal(I.t('today'), 'Today');
   assert.equal(I.t('tomorrow'), '明天');
   I.setLocale('en', null);
+});
+
+// ---------- [v1.3.0] Fasting schedule ----------
+const ALL7 = [0, 1, 2, 3, 4, 5, 6];
+test('fasting: schedule maths, clamping, ordering', () => {
+  const k = '2026-12-01'; // a Tuesday (getDay 2) in every TZ, since keys are local dates
+  assert.equal(C.fastingFor(C.defaultFast(), k), null, 'off → null');
+  assert.equal(C.fastingFor({ mode: 'lunch', start: '12:30', hours: 8, days: [1] }, k), null, 'not a fasting weekday');
+  const b = C.fastingFor({ mode: 'breakfast', start: '10:00', hours: 8, days: ALL7 }, k);
+  deq(b.occasions, ['b', 'l', 's2', 'd']); deq(b.skipped, ['s1']);
+  assert.equal(b.start, '10:00'); assert.equal(b.end, '18:00'); assert.equal(b.fastHours, 16);
+  const l = C.fastingFor({ mode: 'lunch', start: '12:30', hours: 8, days: [2] }, k);
+  deq(l.occasions, ['l', 's2', 'd']); deq(l.skipped, ['b', 's1']); assert.equal(l.end, '20:30');
+  // Out-of-range start clamps to the mode's range; a late window is trimmed to end by 22:00.
+  assert.equal(C.fastingFor({ mode: 'breakfast', start: '05:00', hours: 8, days: ALL7 }, k).start, '08:00');
+  const late = C.fastingFor({ mode: 'lunch', start: '15:00', hours: 12, days: ALL7 }, k);
+  assert.equal(late.end, '22:00'); assert.ok(late.hours >= 6 && late.hours <= 7);
+  const toM = (x) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3));
+  for (const mode of ['breakfast', 'lunch']) for (let st = 6 * 60; st <= 16 * 60; st += 15) for (let hrs = 6; hrs <= 12; hrs++) {
+    const hh = String(Math.floor(st / 60)).padStart(2, '0') + ':' + String(st % 60).padStart(2, '0');
+    const f = C.fastingFor({ mode, start: hh, hours: hrs, days: ALL7 }, k);
+    const ts = f.occasions.map((o) => toM(f.times[o]));
+    for (let i = 1; i < ts.length; i++) assert.ok(ts[i] > ts[i - 1], `${mode} ${hh} ${hrs}h not increasing`);
+    assert.ok(ts[0] === f.startMin && ts[ts.length - 1] < f.endMin, `${mode} ${hh} ${hrs}h outside window`);
+    assert.ok(f.endMin <= 22 * 60 && f.fastHours >= 12 && f.fastHours <= 18, `${mode} ${hh} ${hrs}h fast length`);
+  }
+  assert.equal(C.occasionForHour(8, ['l', 's2', 'd']), 'l');
+  assert.equal(C.occasionForHour(11, ['b', 'l', 's2', 'd']), 'l');
+  assert.equal(C.occasionForHour(20, ['b', 'l', 's2', 'd']), 'd');
+  assert.equal(C.occasionForHour(11), 's1');
+  const st = (hm) => C.fastStatus({ mode: 'lunch', start: '12:30', hours: 8, days: ALL7 }, new Date(2026, 11, 1, hm[0], hm[1]));
+  deq([st([9, 0]).state, st([9, 0]).minutes], ['before', 210]);
+  deq([st([13, 0]).state, st([13, 0]).minutes], ['open', 450]);
+  assert.equal(st([21, 0]).state, 'after');
+});
+
+test('fasting: scoring needs fewer occasions; planner fills only active meals', () => {
+  const four = { b: ['blueberries'], s1: [], l: ['salmon', 'walnuts'], s2: ['dark-chocolate'], d: ['broccoli'] };
+  assert.equal(C.scoreDay(four).complete, false, 'normal day still needs 5 occasions');
+  assert.equal(C.scoreDay({ ...four, need: 4 }).complete, true);
+  assert.equal(C.scoreDay({ ...four, need: 4, l: ['salmon'] }).complete, false, 'still 5 foods');
+  for (const occ of [['b', 'l', 's2', 'd'], ['l', 's2', 'd']]) {
+    const rand = lcg(7);
+    for (let i = 0; i < 150; i++) {
+      const add = C.planDay({ rand, occasions: occ });
+      for (const o of C.OCC_IDS) if (!occ.includes(o)) assert.equal(add[o].length, 0, `food planned into skipped ${o}`);
+      assert.ok(C.scoreDay({ ...add, need: occ.length }).complete, 'fasting plan incomplete');
+    }
+  }
+  const w = C.planWeek({ start: '2026-12-01', log: {}, rand: lcg(3), fast: { mode: 'lunch', start: '12:30', hours: 8, days: [2, 4] } });
+  for (const k of Object.keys(w.days)) {
+    const dow = C.parseKey(k).getDay(), d = w.days[k];
+    if (dow === 2 || dow === 4) { assert.equal(d.need, 3); assert.equal(d.b.length + d.s1.length, 0); }
+    else assert.equal(d.need, undefined);
+    assert.ok(C.scoreDay(d).complete, k + ' incomplete');
+  }
+});
+
+test('fasting: sanitising profile schedule and day.need', () => {
+  deq(C.sanitizeFast(null), C.defaultFast());
+  deq(C.sanitizeFast({ mode: 'dinner', start: '25:00', hours: 20, days: [9, 1, 1, '2'] }), { mode: 'off', start: '10:00', hours: 8, days: [1] });
+  deq(C.sanitizeFast({ mode: 'lunch', start: '13:00', hours: 7, days: [5, 3] }), { mode: 'lunch', start: '13:00', hours: 7, days: [3, 5] });
+  assert.equal(C.sanitizeFast({ mode: 'lunch', days: [] }).mode, 'off', 'no days → off');
+  const st = C.sanitizeStore({ schema: 2, active: 'p1', order: ['p1'], profiles: { p1: { name: 'A', fast: { mode: 'breakfast', start: '09:30', hours: 9, days: [1] },
+    log: { '2026-12-01': { b: ['blueberries'], need: 3 }, '2026-12-02': { b: ['blueberries'], need: 1 }, '2026-12-03': { b: ['blueberries'], need: 3.5 } } } } });
+  const p = st.profiles.p1;
+  assert.equal(p.fast.mode, 'breakfast');
+  assert.equal(p.log['2026-12-01'].need, 3);
+  assert.equal(p.log['2026-12-02'].need, undefined);
+  assert.equal(p.log['2026-12-03'].need, undefined);
+});
+
+test('fasting: calendar export splits weekdays and shifts times', () => {
+  const ics = C.buildICS({ now: new Date(2026, 11, 1, 9), fast: { mode: 'lunch', start: '12:30', hours: 8, days: [1, 2, 3, 4, 5] }, labels: { windowCloses: 'Closes' } });
+  const ev = ics.split('BEGIN:VEVENT').slice(1);
+  assert.equal(ev.length, 9, '5 weekend + 3 fasting meals + window close');
+  const uids = ev.map((e) => e.match(/UID:(\S+)/)[1]);
+  assert.equal(new Set(uids).size, uids.length, 'UIDs unique');
+  for (const e of ev) {
+    if (/UID:eat2beat-fast/.test(e)) { assert.match(e, /RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR/); assert.match(e, /DTSTART:20261201T/); }
+    else { assert.match(e, /RRULE:FREQ=WEEKLY;BYDAY=SU,SA/); assert.match(e, /DTSTART:20261205T/); }
+  }
+  assert.match(ics, /UID:eat2beat-fast-l@eat2beat\.local[\s\S]*?DTSTART:20261201T123000/);
+  assert.match(ics, /UID:eat2beat-fast-close@eat2beat\.local[\s\S]*?DTSTART:20261201T203000[\s\S]*?SUMMARY:⏳ Closes/);
+  assert.ok(!/UID:eat2beat-fast-b@/.test(ics), 'skipped meals have no event');
+  const all = C.buildICS({ now: new Date(2026, 11, 1, 9), fast: { mode: 'breakfast', start: '10:00', hours: 8, days: ALL7 } });
+  assert.equal(all.split('BEGIN:VEVENT').length - 1, 5, '4 meals + close, no normal-day events');
+  assert.ok(/RRULE:FREQ=DAILY/.test(all) && !/BYDAY/.test(all));
+  const off = C.buildICS({ now: new Date(2026, 11, 1, 9) });
+  assert.equal((off.match(/RRULE:FREQ=DAILY/g) || []).length, 5, 'no schedule → v1.2 behaviour');
 });
 
 console.log(`\n${passed} passed, ${failed} failed — ${D.FOODS.length} foods, ${D.ILLNESSES.length} illnesses, ${D.RECIPES.length} recipes.`);

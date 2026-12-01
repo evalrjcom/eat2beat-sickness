@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""e2e_v1.2.0.py — Eat2Beat Sickness v1.2.0 browser end-to-end checks.
+"""e2e_v1.3.0.py — Eat2Beat Sickness v1.3.0 browser end-to-end checks.
 
 Run:  python3 -m http.server 8765 &   (from the repo root)
-      python3 tests/e2e_v1.2.0.py [base_url]
+      python3 tests/e2e_v1.3.0.py [base_url]
 Needs: pip install playwright && playwright install chromium
 Open Food Facts is mocked with page.route, so no real network calls are made.
 """
@@ -10,7 +10,7 @@ import asyncio, json, sys
 from playwright.async_api import async_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
-VERSION = '1.2.0'
+VERSION = '1.3.0'
 fails = []
 
 def check(cond, msg):
@@ -153,6 +153,32 @@ async def main():
         check(len(off_calls) == 1 and 'fields=' in off_calls[0], 'barcode lookup hits Open Food Facts once')
         check(not any('Soy' in n for n in names) and len(names) >= 4, f'barcode ingredients matched, lecithin ignored ({names})')
         await pg.locator('#sheet button', has_text='Add selected').click()
+
+        # --- [v1.3.0] Fasting schedule (clock pinned at 16:00)
+        await pg.goto(BASE + '#more')
+        await pg.select_option('#fast-mode', 'lunch')
+        await pg.wait_for_selector('#fast-start')
+        check(await pg.input_value('#fast-start') == '12:30', 'lunch mode defaults to a 12:30 first meal')
+        check('12:30' in await pg.inner_text('.fast-preview') and '20:30' in await pg.inner_text('.fast-preview'), 'fasting preview shows the window')
+        async with pg.expect_download() as dl:
+            await pg.locator('button', has_text='Add 5 daily reminders').click()
+        ics2 = open(await (await dl.value).path(), encoding='utf-8').read()
+        check('UID:eat2beat-fast-close@' in ics2 and 'UID:eat2beat-fast-b@' not in ics2 and ics2.count('BEGIN:VEVENT') == 4,
+              'fasting ICS: 3 shifted meals + window-close, breakfast dropped')
+        async with pg.expect_download() as dl:
+            await pg.locator('button', has_text='Download').click()
+        rep2 = open(await (await dl.value).path(), encoding='utf-8').read()
+        check('Delayed lunch' in rep2 and '12:30' in rep2, 'doctor report lists the fasting schedule')
+        await pg.goto(BASE + '#today')
+        await pg.wait_for_selector('.card.fasting')
+        check('open until 20:30' in await pg.inner_text('.card.fasting .fast-line'), 'Today shows the open eating window')
+        check(await pg.locator('.meal.skipped').count() == 2, 'breakfast + morning snack greyed as skipped')
+        check((await pg.locator('.m-occ strong').inner_text()).endswith('/3'), 'meals meter targets 3 on a fasting day')
+        await pg.goto(BASE + '#more')
+        await pg.select_option('#fast-mode', 'off')
+        await pg.wait_for_function('!document.getElementById("fast-start")')
+        await pg.goto(BASE + '#today')
+        check(await pg.locator('.card.fasting').count() == 0 and await pg.locator('.meal.skipped').count() == 0, 'turning fasting off restores 5 meals')
 
         # --- Language switch
         await pg.goto(BASE + '#more')

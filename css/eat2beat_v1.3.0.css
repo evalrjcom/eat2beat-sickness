@@ -1,4 +1,4 @@
-/* eat2beat_v1.2.0.css — Eat2Beat Sickness styles (v1.2.0). Mobile-first, light/dark, print. */
+/* eat2beat_v1.3.0.css — Eat2Beat Sickness styles (v1.3.0). Mobile-first, light/dark, print. */
 :root {
   --bg: #f5f7f4; --card: #ffffff; --ink: #18221c; --muted: #5d6b63; --line: #e2e8e3;
   --brand: #1f7a4d; --brand-ink: #ffffff; --brand-soft: #e3f3ea;
@@ -325,3 +325,15 @@ body:has(dialog[open]) { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   *, .sheet[open] { animation: none !important; transition: none !important; }
 }
+
+/* [v1.3.0] Fasting schedule */
+.card.fasting { border-left: 4px solid var(--brand); }
+.card.fasting.state-before, .card.fasting.state-after { border-left-color: var(--muted, #8a8f98); }
+.fast-line { font-weight: 600; margin: .25rem 0; }
+.meal-time { font-weight: 400; font-size: .85em; opacity: .75; }
+.card.meal.skipped { opacity: .6; border-style: dashed; }
+.card.meal.skipped:focus-within, .card.meal.skipped.has { opacity: 1; }
+.badge.skip { margin-left: .5rem; font-size: .7rem; font-weight: 500; vertical-align: middle; }
+.badge.fast-badge { margin-left: .5rem; font-size: .7rem; font-weight: 500; vertical-align: middle; }
+.fast-preview { background: var(--surface-2, rgba(127,127,127,.08)); border-radius: 10px; padding: .5rem .75rem; margin: .5rem 0; }
+.fast-preview ul { margin: .25rem 0; }
