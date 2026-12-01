@@ -1,11 +1,12 @@
 <!DOCTYPE html>
-<!-- Eat2Beat Sickness v1.1.0 — Dr. William Li's 5x5x5 framework as a mobile web app -->
+<!-- Eat2Beat Sickness v1.2.0 — Dr. William Li's 5x5x5 framework as a mobile web app -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <!-- Strict CSP: no inline script/style, no third-party origins, no network beyond self. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <!-- Strict CSP: no inline script/style. [v1.2.0] connect-src adds Open Food Facts (barcode lookups send only the barcode number);
+       media-src/img-src allow the camera preview (MediaStream) and photo blobs used for barcode detection. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; manifest-src 'self'; connect-src 'self' https://world.openfoodfacts.org; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="description" content="Dr. William Li's 5x5x5 framework: 5 defense systems, 5 foods, 5 times a day — linked to the preventable illnesses each food helps guard against.">
   <meta name="theme-color" content="#1f7a4d" media="(prefers-color-scheme: light)">
@@ -18,12 +19,17 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="css/eat2beat_v1.1.0.css">
+  <link rel="stylesheet" href="css/eat2beat_v1.2.0.css">
+  <!-- [v1.2.0] start fetching the food list while scripts parse -->
+  <link rel="preload" href="data/foods_v1.2.0.json" as="fetch" crossorigin="anonymous">
 </head>
 <body>
-  <a class="skip" href="#main">Skip to content</a>
+  <a class="skip" href="#main" data-i18n="skip">Skip to content</a>
   <header class="topbar">
-    <div class="brand"><img src="icons/icon.svg" alt="" width="28" height="28"><span>Eat2Beat</span><small id="app-version"></small></div>
+    <div class="topbar-row">
+      <div class="brand"><img src="icons/icon.svg" alt="" width="28" height="28"><span>Eat2Beat</span><small id="app-version"></small></div>
+      <button id="profile-btn" class="profile-btn" type="button" hidden aria-label="Profile"></button>
+    </div>
     <h1 id="view-title" class="view-title">Today</h1>
   </header>
 
@@ -32,18 +38,18 @@
   </main>
 
   <nav class="tabbar" aria-label="Main">
-    <a href="#today"><span aria-hidden="true">📅</span>Today</a>
-    <a href="#foods"><span aria-hidden="true">🥦</span>Foods</a>
-    <a href="#illness"><span aria-hidden="true">🩺</span>Prevent</a>
-    <a href="#systems"><span aria-hidden="true">🛡️</span>Systems</a>
-    <a href="#more"><span aria-hidden="true">☰</span>More</a>
+    <a href="#today"><span aria-hidden="true">📅</span><b data-i18n="tabToday">Today</b></a>
+    <a href="#foods"><span aria-hidden="true">🥦</span><b data-i18n="tabFoods">Foods</b></a>
+    <a href="#plan"><span aria-hidden="true">🛒</span><b data-i18n="tabPlan">Plan</b></a>
+    <a href="#prevent"><span aria-hidden="true">🩺</span><b data-i18n="tabPrevent">Prevent</b></a>
+    <a href="#more"><span aria-hidden="true">☰</span><b data-i18n="tabMore">More</b></a>
   </nav>
 
   <dialog id="sheet" class="sheet" aria-labelledby="sheet-title">
     <div class="sheet-inner">
       <div class="sheet-head">
         <h2 id="sheet-title"></h2>
-        <button id="sheet-close" class="icon-btn" type="button" aria-label="Close">✕</button>
+        <button id="sheet-close" class="icon-btn" type="button" aria-label="Close" data-i18n-label="close">✕</button>
       </div>
       <div id="sheet-body" class="sheet-body"></div>
     </div>
@@ -51,8 +57,9 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="js/eat2beat-data_v1.1.0.js"></script>
-  <script src="js/eat2beat-core_v1.1.0.js"></script>
-  <script src="js/eat2beat_v1.1.0.js"></script>
+  <script src="js/eat2beat-i18n_v1.2.0.js"></script>
+  <script src="js/eat2beat-data_v1.2.0.js"></script>
+  <script src="js/eat2beat-core_v1.2.0.js"></script>
+  <script src="js/eat2beat_v1.2.0.js"></script>
 </body>
 </html>

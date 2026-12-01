@@ -1,0 +1,174 @@
+# Eat2Beat Sickness v1.2.0 — Developer Guide
+
+## Architecture
+Plain browser JavaScript: no frameworks, no build step, no dependencies. Four scripts load in order:
+
+1. `js/eat2beat-i18n_v1.2.0.js` → `window.E2B_I18N`: `t(key, vars)`, `setLocale(code, ui)`, `lang()`, `EN_KEYS`.
+   - English strings are built in.
+   - Lookup order is active locale → English → the key itself.
+   - `setLocale` only accepts string values for known keys, so a bad locale file can't add keys or break the UI.
+2. `js/eat2beat-data_v1.2.0.js` → `window.E2B_DATA_FACTORY.build(foodsJson, recipesJson, locale)`.
+   - Holds the static definitions: systems, categories, occasions, cautions, illnesses and aisles.
+   - Validates every JSON row: id regex, known category, `ARMDI` systems, de-duplication.
+   - Overlays translations and returns a frozen dataset.
+3. `js/eat2beat-core_v1.2.0.js` → `window.E2B_CORE_FACTORY(D)`.
+   - Pure logic with no DOM access, so the tests run it in Node via `vm`.
+4. `js/eat2beat_v1.2.0.js` → the UI.
+   - Async boot, hash router (`#today`, `#foods`, `#plan`, `#prevent`, `#more`; the v1.x links `#illness` and `#systems` map to `#prevent`).
+   - One `<dialog>` bottom sheet.
+
+### Data on demand
+| File | Contents |
+|---|---|
+| `data/foods_v1.2.0.json` | `{version, rows: [[id, name, category, "ARMDI", note, cautions[], aliases[]], …]}`; aliases are ingredient-label synonyms for matching |
+| `data/recipes_v1.2.0.json` | `{version, recipes: [{id, name, occ[], minutes, ingredients[foodId], steps[]}]}` |
+| `data/i18n_es_v1.2.0.json`, `data/i18n_zh_v1.2.0.json` | `{ui: {...}, data: {categories, occasions, aisles, cautions, systems, foods: {id: [name, note]}, illnesses: {id: {name, summary, habits[], keyNotes[]}}, recipes: {id: [name, steps[]]}}}` |
+
+How the files are loaded:
+- Boot fetches foods and recipes, plus the locale file when the language isn't English.
+- Each fetch has a 10 s timeout and a 3 MB cap.
+- A failed load shows a retry card. A missing locale falls back to English.
+- `index.html` preloads the foods file. `sw.js` precaches all four data files, so the app works offline after one visit.
+
+The locale files are **generated**: edit `tools/i18n/<lang>.py`, then run `python3 tools/i18n/build_i18n_v1.2.0.py`. The script fails if any food, recipe, note or step count is missing.
+
+### Store (schema 2, `localStorage['e2b.v2']`)
+```json
+{ "schema": 2, "active": "p1", "order": ["p1"],
+  "profiles": { "p1": { "name": "Me", "favorites": [], "focus": [], "family": [],
+                        "log": { "YYYY-MM-DD": { "b": [], "s1": [], "l": [], "s2": [], "d": [] } },
+                        "week": null } },
+  "shared": { "templates": [{ "id": "t…", "name": "", "foods": [] }],
+              "grocery": { "checked": [], "extra": [{ "id": "x…", "text": "", "done": false }], "scope": "me" } },
+  "settings": { "lang": "en", "nudgeHour": 15, "reminders": { "enabled": false, "times": { "b": "08:00", … } } } }
+```
+
+**Migration.** On first run, the v1 key `e2b.state` (`{favorites, focus, log}`) becomes profile `p1`, and the new store is written immediately. The old key is left in place, so downgrading is safe.
+
+**Sanitizing.** `sanitizeStore()` runs on every load, cross-tab `storage` event and import. It enforces:
+
+| Field | Rule |
+|---|---|
+| Profile ids | `/^p[a-z0-9]{1,15}$/`, at most 8 profiles |
+| Template ids | `^t…`, at most 50 templates of 15 foods each |
+| Grocery extra ids | `^x…`, at most 100 items |
+| Food and illness ids | known only, de-duplicated |
+| Date keys | real calendar dates, at most 730 days; each meal capped at 25 foods |
+| Text | at most 24 characters for names, 60 for items, control characters stripped |
+| Times | must match `HH:MM` |
+| Language | `en`, `es` or `zh` |
+| Grocery `done` | strict boolean |
+
+- Unknown keys, including `__proto__`, are dropped.
+- Unparseable JSON is copied to `<key>.corrupt` before defaults load.
+
+**Imports** accept both v1.2 backups (`{app, store}`) and v1.0/1.1 backups (`{app, state}`). The file limit is 4 MB, followed by a confirm prompt.
+
+### Bottom sheet & history
+- Opening a sheet pushes `{e2bSheet:true}` onto history. Every close path ends in `closeSheet(then?)` → `history.back()` → `popstate` → `finishClose()`.
+- *(v1.2.0)* `finishClose()` now runs cleanup synchronously and guards it with `closeHandled`. The native `close` event is queued as a task, so a sheet opened in that gap used to have its new body wiped when the late event arrived.
+- Code that navigates or opens another sheet after closing must pass that action as `then`.
+
+### Fast picker (v1.2.0)
+`openPicker(cfg)` creates every row **once** per opening and keeps them in a `Map id → buttons` (a food can appear in both *Recent* and *All*).
+- **Search/filter:** re-ordering moves the existing nodes through a `DocumentFragment` (`append` moves rather than clones). Search is debounced with `requestAnimationFrame`.
+- **Tap:** only that food's buttons are updated, via `setRowSelected`.
+- **Sort order:** favorites, then the number of today's missing systems a food fills, then total systems, then name.
+
+The same picker serves meals and the template builder.
+
+### Planner
+`planDay({favorites, focus, rand, avoidCautions, existing, penalize})` is a greedy weighted set cover, followed by meal placement in most-constrained-first order.
+- `existing` makes it complete a partly logged day.
+- `penalize` (a `Set`) lowers the score of foods used elsewhere in the week.
+
+`planWeek({start, log, favorites, focus})` runs `planDay` for 7 calendar days. Each day seeds `existing` from the log, and `penalize` grows with the foods already chosen, so the week rotates foods (the tests require at least 20 distinct).
+
+`effectiveFocus(profile)` = `focus ∪ family`.
+
+### Other core functions
+| Function | Notes |
+|---|---|
+| `weeklyVariety(log, k)` | Distinct foods and distinct **plant** foods in the 7 days ending at `k`. Seafood, poultry and dairy don't count as plants. Target 30. |
+| `recentFoods(log, k, n)` | Newest day first, later meals first, distinct, 45-day lookback. |
+| `nudgeFoods(day, favorites, n)` | Greedy cover of the missing systems. Favorites +6. Never a food already eaten that day, never alcohol. |
+| `groceryGroups(ids)` | Aisle comes from `AISLE_OVERRIDE[id] ‖ CATEGORY_AISLE[cat]`. Groups are in `AISLE_ORDER`, names A–Z within each. |
+| `matchRecipes({favorites, minSystems, onlyFav, occ})` | Ranked by favorite hits, then systems, then minutes. |
+| `monthGrid(log, y, m)` | Monday-first cells. `rangeStats(log, from, to)` gives days, logged, complete, average systems, per-system counts, top foods and caution days; an inverted range returns empty. |
+| `riskSummary(ill, log, k)` | Over 7 days: days on which all of the illness's systems were covered, per-system days, key foods eaten. |
+| `matchIngredients(text)` | Strips `STOP_PHRASES` (lecithins and refined oils), then matches the longest keys first and consumes their spans so "olive oil" can't also match "olives". Latin keys need word boundaries and at least 3 characters (plurals are folded). CJK keys match as substrings and need at least 2 characters (大蒜). Keys come from the English name, the localized name and the aliases. |
+| `buildICS({times, labels, body, now})` | 5 `VEVENT`s with `RRULE:FREQ=DAILY` and a `VALARM` at the event time. Uses floating local times (no TZID), so alarms follow the phone's clock. Text is escaped per RFC 5545, and lines are **folded at 75 UTF-8 octets** without splitting a code point. |
+
+### Barcode scanning
+| Input | Route |
+|---|---|
+| Camera | `BarcodeDetector` (EAN-13/8, UPC-A/E) on a `getUserMedia` stream, sampled every 250 ms. The stream's tracks are stopped on detection, on the stop button and when the sheet closes. |
+| Photo | `createImageBitmap(file)` → `detect` → `close()`. |
+| Typed digits | Validated as 8–14 digits. |
+
+**Lookup.** `GET https://world.openfoodfacts.org/api/v2/product/<digits>.json?fields=…`
+- `credentials:'omit'`, `cache:'no-store'`, 8 s timeout, 1 MB cap.
+- Client-side rate limit of one lookup every 2 s.
+- Product fields are type-checked and truncated, then rendered only through `textContent`.
+
+The CSP's `connect-src` allows exactly this origin, and the service worker never intercepts cross-origin requests.
+
+### Reminders: limits
+Without a push server, the web platform can't schedule notifications reliably:
+- the Notification Triggers API was abandoned,
+- background timers are throttled or killed on mobile.
+
+The app therefore offers two paths:
+1. **The calendar `.ics` export** — the dependable path. The OS calendar fires the alarms.
+2. **In-app reminders** — `setTimeout` to the next meal time and to the nudge hour. They are re-armed on `visibilitychange`, show through `registration.showNotification` when permission is granted, and fall back to a toast otherwise. `sw.js` handles `notificationclick` by focusing or opening a same-origin window.
+
+A real push setup would need Web Push (VAPID keys plus a small server that stores subscriptions). That is out of scope for a static, no-backend app.
+
+### Doctor report
+`buildReport(days)` builds a DOM tree.
+- **Print:** the tree is mounted in `#print-root`, and `@media print` hides everything else. It is removed on `afterprint`.
+- **Download:** the tree's `outerHTML` is used. It is safe because every value went in through `textContent`. The page is self-contained, with an inline `<style>` and no scripts.
+
+### Security checklist
+- CSP: `default-src 'self'`; `script-src 'self'`; `style-src 'self'` (dynamic widths go through the CSSOM); `connect-src 'self' https://world.openfoodfacts.org`; `img-src`/`media-src` add `blob:`/`mediastream:` for the camera; `object-src 'none'`; `base-uri 'none'`; `form-action 'none'`.
+- No `innerHTML`, `insertAdjacentHTML`, `eval` or `new Function` in the UI. A test enforces this.
+- All user, translation and Open Food Facts text reaches the page through `textContent`.
+- The service worker only handles same-origin GET requests. Navigation is network-first with a 4 s timeout, assets are cache-first, and opaque or redirected responses are never cached.
+
+### CI
+`.github/workflows/test.yml` runs on every push and pull request:
+- **unit:** `node --check` on every script, JSON validation, then `tests/validate_v*.mjs` in 5 time zones (UTC, New York, Berlin, Lord Howe at +10:30/+11, Kiritimati at +14).
+- **e2e:** Playwright/Chromium runs `tests/e2e_v*.py` against `python -m http.server`, with Open Food Facts mocked through `page.route`.
+
+**To block merges on failure**, a repo admin must enable branch protection: Settings → Branches → rule for `main` → *Require status checks to pass* → select `unit (…)` and `e2e`.
+
+### Running tests locally
+```bash
+node tests/validate_v1.2.0.mjs                    # 16 suites
+TZ=Australia/Lord_Howe node tests/validate_v1.2.0.mjs
+python3 -m http.server 8765 &                     # then:
+python3 tests/e2e_v1.2.0.py http://localhost:8765/   # needs: pip install playwright && playwright install chromium
+```
+
+## Releasing a new version (keep every reference in sync)
+1. Rename the versioned files:
+   - `css/eat2beat_vX.css`
+   - `js/eat2beat-{i18n,data,core}_vX.js` and `js/eat2beat_vX.js`
+   - `data/{foods,recipes,i18n_es,i18n_zh}_vX.json`
+   - `tests/validate_vX.mjs`, `tests/e2e_vX.py`
+   - `tools/i18n/build_i18n_vX.py`
+   - `docs/*_vX.md`
+2. Bump the version string in:
+   - every file header,
+   - `VERSION` in the UI, `sw.js` and both test files,
+   - `D.VERSION` in the data factory,
+   - the `version` field of every JSON file,
+   - the ICS `PRODID`,
+   - the `<script>`/`<link>`/preload paths in `index.html` and its header comment,
+   - the `DATA_FILES` and `localeFile` paths in the UI,
+   - the `sw.js` precache list,
+   - the README title and file table, the CHANGELOG entry, and the guide titles.
+3. Run the unit tests. The first test fails if any HTML or data asset isn't precached, a precached file is missing, a version string is stale, or a file still references an older versioned filename.
+
+## Data provenance
+Food-to-system tags and illness links summarize Dr. Li's book and public talks, and all prose is original paraphrase. Recipes are original. To change a mapping, edit the JSON rows or `ILLNESSES`, then regenerate the locales; the tests check referential integrity and translation coverage.

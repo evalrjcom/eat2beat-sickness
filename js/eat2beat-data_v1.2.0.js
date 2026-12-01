@@ -1,5 +1,9 @@
 /*!
- * eat2beat-data_v1.1.0.js — Eat2Beat Sickness static dataset (v1.1.0)
+ * eat2beat-data_v1.2.0.js — Eat2Beat Sickness dataset factory (v1.2.0)
+ * [v1.2.0] Foods and recipes moved to data/foods_v1.2.0.json and
+ * data/recipes_v1.2.0.json (loaded on demand, cached offline). This file keeps
+ * the static definitions and builds the frozen dataset, with optional
+ * translations from data/i18n_<lang>_v1.2.0.json.
  * Foods, health-defense systems, and preventable-illness mappings for
  * Dr. William W. Li's 5x5x5 framework ("Eat to Beat Disease", 2019).
  *
@@ -7,10 +11,10 @@
  * and Dr. Li's public talks; they are not medical advice. All prose is
  * original paraphrase.
  *
- * Row format: [id, name, category, systems, note?, cautions?]
+ * Food row format (JSON): [id, name, category, systems, note, cautions, aliases]
  *   systems  : any of A R M D I  (Angiogenesis, Regeneration, Microbiome,
  *              DNA protection, Immunity)
- *   cautions : array of keys in CAUTIONS
+ *   cautions : keys in CAUTIONS; aliases: ingredient-label synonyms for matching
  */
 (function (root) {
   'use strict';
@@ -100,205 +104,6 @@
     iodine:     'Kelp and kombu can be extremely high in iodine. Eat in small amounts; check with your clinician if you have thyroid disease.',
     caffeine:   'Contains caffeine — mind total daily intake, especially if pregnant, sensitive to caffeine, or eating late in the day.'
   };
-
-  const FOOD_ROWS = [
-    // ---------------- Fruits ----------------
-    ['apples', 'Apples', 'fruit', 'AMD', 'Peel polyphenols and pectin fibre; whole apples beat juice.'],
-    ['apricots', 'Apricots', 'fruit', 'AD'],
-    ['avocados', 'Avocados', 'fruit', 'M', 'Fibre and healthy fats that feed gut bacteria.'],
-    ['bananas', 'Bananas (slightly green)', 'fruit', 'M', 'Less-ripe bananas carry resistant starch, a prebiotic.'],
-    ['black-plums', 'Black plums', 'fruit', 'A'],
-    ['black-raspberries', 'Black raspberries', 'fruit', 'ADI', 'Studied for anti-cancer activity in the mouth and gut.'],
-    ['blackberries', 'Blackberries', 'fruit', 'AMDI'],
-    ['blueberries', 'Blueberries', 'fruit', 'AMDI', 'Anthocyanins linked to immune-cell activity and healthier vessels.'],
-    ['cherries', 'Cherries', 'fruit', 'AD'],
-    ['cranberries', 'Cranberries', 'fruit', 'AMDI', 'Proanthocyanidins support a healthier gut and urinary tract.'],
-    ['dried-plums', 'Dried plums (prunes)', 'fruit', 'AM'],
-    ['goji-berries', 'Goji berries', 'fruit', 'ADI'],
-    ['grapefruit', 'Grapefruit', 'fruit', 'D', null, ['grapefruit']],
-    ['red-grapes', 'Grapes (red / purple)', 'fruit', 'ARD', 'Skins carry resveratrol and other polyphenols.'],
-    ['kiwifruit', 'Kiwifruit', 'fruit', 'MDI', 'Studied for protecting DNA from oxidative damage.'],
-    ['lemons', 'Lemons', 'fruit', 'DI'],
-    ['lychee', 'Lychee', 'fruit', 'AR'],
-    ['mango', 'Mango', 'fruit', 'RMD', 'Mangiferin and fibre; linked to a healthier gut lining.'],
-    ['nectarines', 'Nectarines', 'fruit', 'A'],
-    ['oranges', 'Oranges', 'fruit', 'DI'],
-    ['papaya', 'Papaya', 'fruit', 'D'],
-    ['peaches', 'Peaches', 'fruit', 'AD'],
-    ['pears', 'Pears', 'fruit', 'M'],
-    ['plums', 'Plums', 'fruit', 'AD'],
-    ['pomegranate', 'Pomegranate', 'fruit', 'AMD', 'Ellagitannins are converted by gut bacteria into protective urolithins.'],
-    ['raspberries', 'Raspberries', 'fruit', 'ADI'],
-    ['strawberries', 'Strawberries', 'fruit', 'ADI'],
-    ['watermelon', 'Watermelon', 'fruit', 'AD', 'A lycopene source like tomatoes.'],
-
-    // ---------------- Vegetables ----------------
-    ['artichokes', 'Artichokes', 'veg', 'AM', 'Inulin fibre feeds beneficial gut bacteria.'],
-    ['arugula', 'Arugula', 'veg', 'AD'],
-    ['asparagus', 'Asparagus', 'veg', 'AM'],
-    ['bamboo-shoots', 'Bamboo shoots', 'veg', 'AM'],
-    ['bok-choy', 'Bok choy', 'veg', 'AD'],
-    ['broccoli', 'Broccoli', 'veg', 'ARMDI', 'A cruciferous "grand slam": sulforaphane supports DNA repair and immune defenses.', ['vitk']],
-    ['broccoli-rabe', 'Broccoli rabe', 'veg', 'A', null, ['vitk']],
-    ['broccoli-sprouts', 'Broccoli sprouts', 'veg', 'DI', 'Among the richest sources of sulforaphane precursors.', ['sprouts']],
-    ['brussels-sprouts', 'Brussels sprouts', 'veg', 'AD', null, ['vitk']],
-    ['red-cabbage', 'Cabbage (red)', 'veg', 'MD'],
-    ['carrots', 'Carrots', 'veg', 'D'],
-    ['cauliflower', 'Cauliflower', 'veg', 'A'],
-    ['chicory', 'Chicory', 'veg', 'M', 'Very high in inulin, a classic prebiotic.'],
-    ['chili-peppers', 'Chili peppers', 'veg', 'I'],
-    ['collard-greens', 'Collard greens', 'veg', 'D', null, ['vitk']],
-    ['dandelion-greens', 'Dandelion greens', 'veg', 'M'],
-    ['eggplant', 'Eggplant', 'veg', 'A'],
-    ['endive', 'Endive', 'veg', 'AM'],
-    ['escarole', 'Escarole', 'veg', 'A'],
-    ['garlic', 'Garlic', 'veg', 'AMI', 'Aged garlic has been studied for supporting immune cells.'],
-    ['jerusalem-artichoke', 'Jerusalem artichoke (sunchoke)', 'veg', 'M'],
-    ['jicama', 'Jicama', 'veg', 'M'],
-    ['kale', 'Kale', 'veg', 'ADI', null, ['vitk']],
-    ['leeks', 'Leeks', 'veg', 'M'],
-    ['mustard-greens', 'Mustard greens', 'veg', 'AD', null, ['vitk']],
-    ['olives', 'Olives', 'veg', 'AD'],
-    ['onions', 'Onions', 'veg', 'AM', 'Quercetin plus prebiotic fibre.'],
-    ['purple-potatoes', 'Purple potatoes', 'veg', 'DM', 'Anthocyanins; cooled potatoes add resistant starch.'],
-    ['radicchio', 'Radicchio', 'veg', 'A'],
-    ['romanesco', 'Romanesco', 'veg', 'A'],
-    ['seaweed', 'Seaweed (kelp, kombu, wakame)', 'veg', 'AM', null, ['iodine']], // [v1.1.0] iodine caution added
-    ['spinach', 'Spinach', 'veg', 'AD', 'Lutein supports eye health.', ['vitk']],
-    ['swiss-chard', 'Swiss chard', 'veg', 'A', null, ['vitk']],
-    ['tomatoes', 'Tomatoes', 'veg', 'AMD', 'Cooked tomatoes release more lycopene; studied for lower prostate-cancer risk.'],
-    ['cherry-tomatoes', 'Cherry tomatoes', 'veg', 'AD'],
-    ['san-marzano-tomatoes', 'San Marzano tomatoes', 'veg', 'AD'],
-    ['capers', 'Capers', 'veg', 'A', 'One of the richest quercetin sources.'],
-    ['watercress', 'Watercress', 'veg', 'D', null, ['vitk']],
-
-    // ---------------- Mushrooms ----------------
-    ['button-mushrooms', 'Button mushrooms', 'mushroom', 'MI', 'Beta-glucans; regular mushroom eating has been linked to lower breast-cancer risk in observational studies.'],
-    ['chanterelle', 'Chanterelle mushrooms', 'mushroom', 'I'],
-    ['enoki', 'Enoki mushrooms', 'mushroom', 'I'],
-    ['lions-mane', "Lion's mane mushrooms", 'mushroom', 'R', 'Studied for nerve-growth-factor activity.'],
-    ['maitake', 'Maitake mushrooms', 'mushroom', 'I'],
-    ['morels', 'Morel mushrooms', 'mushroom', 'I'],
-    ['oyster-mushrooms', 'Oyster mushrooms', 'mushroom', 'I'],
-    ['porcini', 'Porcini mushrooms', 'mushroom', 'DI', 'High in ergothioneine, a DNA-protective antioxidant.'],
-    ['shiitake', 'Shiitake mushrooms', 'mushroom', 'MI', 'Lentinan beta-glucan is used in some countries alongside cancer care.'],
-    ['truffles', 'Truffles', 'mushroom', 'I'],
-
-    // ---------------- Legumes & Soy ----------------
-    ['soybeans', 'Soybeans / edamame', 'legume', 'AMDI', 'Soy is one of Dr. Li\'s top angiogenesis foods; in observational studies, soy intake is linked to better breast-cancer outcomes.'],
-    ['tofu', 'Tofu', 'legume', 'AD'],
-    ['tempeh', 'Tempeh', 'legume', 'AM'],
-    ['soy-milk', 'Soy milk', 'legume', 'A'],
-    ['miso', 'Miso', 'legume', 'AM'],
-    ['natto', 'Natto', 'legume', 'AM', 'Exceptionally rich in vitamin K2.', ['vitk']],
-    ['black-beans', 'Black beans', 'legume', 'AM'],
-    ['chickpeas', 'Chickpeas', 'legume', 'M'],
-    ['kidney-beans', 'Kidney beans', 'legume', 'M'],
-    ['lentils', 'Lentils', 'legume', 'M'],
-    ['navy-beans', 'Navy beans', 'legume', 'M'],
-    ['green-peas', 'Green peas', 'legume', 'M'],
-    ['peanuts', 'Peanuts', 'legume', 'A'],
-
-    // ---------------- Nuts & Seeds ----------------
-    ['almonds', 'Almonds', 'nut', 'M'],
-    ['cashews', 'Cashews', 'nut', 'M'],
-    ['chestnuts', 'Chestnuts', 'nut', 'A'],
-    ['chia-seeds', 'Chia seeds', 'nut', 'AR'],
-    ['flaxseeds', 'Flaxseeds (ground)', 'nut', 'AM'],
-    ['hazelnuts', 'Hazelnuts', 'nut', 'D'],
-    ['pecans', 'Pecans', 'nut', 'AD'],
-    ['pine-nuts', 'Pine nuts', 'nut', 'AR'],
-    ['pistachios', 'Pistachios', 'nut', 'AD'],
-    ['pumpkin-seeds', 'Pumpkin seeds', 'nut', 'A'],
-    ['sesame-seeds', 'Sesame seeds', 'nut', 'A'],
-    ['sunflower-seeds', 'Sunflower seeds', 'nut', 'A'],
-    ['walnuts', 'Walnuts', 'nut', 'ARMD', 'Plant omega-3s and polyphenols; nut eating is linked to better colon-cancer survival in observational studies.'],
-
-    // ---------------- Grains & Bread ----------------
-    ['barley', 'Barley', 'grain', 'M'],
-    ['oats', 'Oats', 'grain', 'M', 'Beta-glucan fibre supports gut bacteria and cholesterol.'],
-    ['pumpernickel', 'Pumpernickel bread', 'grain', 'M'],
-    ['rye-bread', 'Rye bread (whole grain)', 'grain', 'M'],
-    ['sourdough', 'Sourdough bread', 'grain', 'M', 'Fermentation pre-digests the flour; the bread feeds gut bacteria.'],
-    ['whole-grains', 'Whole grains (brown rice, quinoa, farro)', 'grain', 'M'],
-    ['wild-rice', 'Wild rice', 'grain', 'M'],
-
-    // ---------------- Seafood (omega-3 rich) ----------------
-    ['anchovies', 'Anchovies', 'seafood', 'ARD'],
-    ['arctic-char', 'Arctic char', 'seafood', 'AR'],
-    ['bottarga', 'Fish roe (bottarga, salmon roe)', 'seafood', 'AR', 'Among the most concentrated sources of marine omega-3s.'],
-    ['clams', 'Clams', 'seafood', 'R'],
-    ['hake', 'Hake', 'seafood', 'AR'],
-    ['halibut', 'Halibut', 'seafood', 'AR'],
-    ['mackerel', 'Mackerel (Atlantic)', 'seafood', 'ARD'],
-    ['mullet', 'Mullet (gray / red)', 'seafood', 'AR'],
-    ['mussels', 'Mussels', 'seafood', 'AR'],
-    ['oysters', 'Oysters', 'seafood', 'AR'],
-    ['rainbow-trout', 'Rainbow trout', 'seafood', 'AR'],
-    ['redfish', 'Redfish', 'seafood', 'AR'],
-    ['salmon', 'Salmon', 'seafood', 'ARD', 'Omega-3s help restrain abnormal vessel growth and support stem-cell repair.'],
-    ['sardines', 'Sardines', 'seafood', 'ARD'],
-    ['sea-bass', 'Sea bass', 'seafood', 'AR'],
-    ['sea-bream', 'Sea bream', 'seafood', 'AR'],
-    ['sea-cucumber', 'Sea cucumber', 'seafood', 'A'],
-    ['squid-ink', 'Squid ink', 'seafood', 'I'],
-    ['swordfish', 'Swordfish', 'seafood', 'AR', null, ['mercury']],
-    ['tuna', 'Tuna (bigeye, bluefin, yellowfin)', 'seafood', 'AR', null, ['mercury']],
-    ['yellowtail', 'Yellowtail', 'seafood', 'AR'],
-
-    // ---------------- Poultry ----------------
-    ['chicken-dark', 'Chicken (dark meat)', 'meat', 'A', 'Dark meat contains vitamin K2, which Dr. Li links to anti-angiogenic effects.'],
-
-    // ---------------- Cheese & Dairy ----------------
-    ['camembert', 'Camembert', 'dairy', 'AM'],
-    ['cheddar', 'Cheddar', 'dairy', 'M'],
-    ['edam', 'Edam', 'dairy', 'A'],
-    ['emmenthal', 'Emmenthal', 'dairy', 'A'],
-    ['gouda', 'Gouda', 'dairy', 'AM', 'Aged hard cheeses carry vitamin K2.'],
-    ['jarlsberg', 'Jarlsberg', 'dairy', 'A'],
-    ['muenster', 'Muenster', 'dairy', 'A'],
-    ['parmigiano', 'Parmigiano-Reggiano', 'dairy', 'M', 'Aged cheese carrying live-culture bacteria.'],
-    ['stilton', 'Stilton', 'dairy', 'A'],
-    ['yogurt', 'Yogurt (live cultures)', 'dairy', 'MI'],
-    ['kefir', 'Kefir', 'dairy', 'MI'],
-
-    // ---------------- Fermented ----------------
-    ['kimchi', 'Kimchi', 'ferment', 'MI', 'Lactobacillus-rich fermented vegetables.'],
-    ['sauerkraut', 'Sauerkraut (unpasteurised)', 'ferment', 'MI'],
-    ['kombucha', 'Kombucha', 'ferment', 'M'],
-    ['pao-cai', 'Pao cai (fermented vegetables)', 'ferment', 'M'],
-
-    // ---------------- Oils ----------------
-    ['evoo', 'Extra-virgin olive oil', 'oil', 'ARMDI', 'A "grand slam" food: polyphenols such as hydroxytyrosol touch all five defense systems.'],
-
-    // ---------------- Herbs & Spices ----------------
-    ['basil', 'Basil', 'spice', 'A'],
-    ['cinnamon', 'Cinnamon', 'spice', 'A'],
-    ['ginger', 'Ginger', 'spice', 'AM'],
-    ['ginseng', 'Ginseng', 'spice', 'AR'],
-    ['licorice-root', 'Licorice root', 'spice', 'AI', null, ['licorice']],
-    ['nutmeg', 'Nutmeg', 'spice', 'A'],
-    ['oregano', 'Oregano', 'spice', 'A'],
-    ['parsley', 'Parsley', 'spice', 'A', null, ['vitk']], // [v1.1.0] among the richest vitamin-K foods — warfarin flag was missing
-    ['peppermint', 'Peppermint', 'spice', 'A'],
-    ['rosemary', 'Rosemary', 'spice', 'AD'],
-    ['saffron', 'Saffron', 'spice', 'D'],
-    ['thyme', 'Thyme', 'spice', 'A'],
-    ['turmeric', 'Turmeric', 'spice', 'ARDI', 'Curcumin is absorbed better with black pepper and a little fat.', ['turmeric']],
-
-    // ---------------- Beverages ----------------
-    ['beer', 'Beer', 'drink', 'AR', null, ['alcohol']],
-    ['black-tea', 'Black tea', 'drink', 'RM', 'Studied for improving the function of vessel-lining cells and stem cells.', ['caffeine']],
-    ['chamomile', 'Chamomile tea', 'drink', 'A'],
-    ['cocoa', 'Cocoa (unsweetened, hot cocoa)', 'drink', 'RM', 'High-flavanol cocoa drunk twice daily roughly doubled circulating stem cells in a clinical study.'],
-    ['coffee', 'Coffee', 'drink', 'ARMD', 'Chlorogenic acid; coffee drinking is linked to lower type 2 diabetes and liver-disease risk.', ['caffeine']],
-    ['green-tea', 'Green tea', 'drink', 'ARMDI', 'EGCG makes green tea a "grand slam" for all five systems.', ['caffeine']],
-    ['pomegranate-juice', 'Pomegranate juice', 'drink', 'AD'],
-    ['red-wine', 'Red wine', 'drink', 'ARMD', null, ['alcohol']],
-
-    // ---------------- Sweets ----------------
-    ['dark-chocolate', 'Dark chocolate (70%+ cacao)', 'sweet', 'ARMDI', 'Cocoa flavanols are linked to stem-cell mobilisation and healthier vessels — keep portions small.']
-  ];
 
   // Preventable illnesses, mapped to the defense systems that guard against them.
   const ILLNESSES = [
@@ -466,25 +271,137 @@
     }
   ];
 
-  // ---------------- Build frozen, indexed structures ----------------
-  const FOODS = FOOD_ROWS.map(function (r) {
-    return Object.freeze({
-      id: r[0], name: r[1], cat: r[2],
-      sys: Object.freeze(r[3].split('')),
-      note: r[4] || '',
-      cautions: Object.freeze((r[5] || []).slice())
-    });
-  });
+  // [v1.2.0] Grocery aisles (category default + per-food overrides).
+  const AISLES = {
+    produce:  { name: 'Produce',               icon: '🥬' },
+    bakery:   { name: 'Bakery',                icon: '🍞' },
+    seafood:  { name: 'Seafood counter',       icon: '🐟' },
+    meat:     { name: 'Meat & poultry',        icon: '🍗' },
+    dairy:    { name: 'Dairy & refrigerated',  icon: '🧀' },
+    pantry:   { name: 'Pantry & bulk',         icon: '🫙' },
+    spices:   { name: 'Spices & tea',          icon: '🧂' },
+    drinks:   { name: 'Beverages',             icon: '🧃' },
+    sweets:   { name: 'Treats',                icon: '🍫' }
+  };
+  const AISLE_ORDER = ['produce', 'bakery', 'seafood', 'meat', 'dairy', 'pantry', 'spices', 'drinks', 'sweets'];
+  const CATEGORY_AISLE = {
+    fruit: 'produce', veg: 'produce', mushroom: 'produce', legume: 'pantry', nut: 'pantry', grain: 'pantry',
+    seafood: 'seafood', meat: 'meat', dairy: 'dairy', ferment: 'dairy', oil: 'pantry', spice: 'spices',
+    drink: 'drinks', sweet: 'sweets'
+  };
+  const AISLE_OVERRIDE = {
+    tofu: 'dairy', tempeh: 'dairy', miso: 'dairy', natto: 'dairy', 'soy-milk': 'drinks', soybeans: 'produce',
+    sourdough: 'bakery', pumpernickel: 'bakery', 'rye-bread': 'bakery',
+    basil: 'produce', parsley: 'produce', rosemary: 'produce', thyme: 'produce', oregano: 'produce', peppermint: 'produce', ginger: 'produce',
+    olives: 'pantry', capers: 'pantry', seaweed: 'pantry', 'goji-berries': 'pantry', 'dried-plums': 'pantry',
+    'pomegranate-juice': 'drinks', kombucha: 'drinks', 'green-tea': 'spices', 'black-tea': 'spices', chamomile: 'spices', cocoa: 'pantry'
+  };
+  // Plant foods for the weekly "30 plants" variety goal (everything except animal categories).
+  const ANIMAL_CATS = { seafood: 1, meat: 1, dairy: 1 };
 
-  root.E2B_DATA = Object.freeze({
-    VERSION: '1.1.0',
-    SYSTEMS: Object.freeze(SYSTEMS),
-    SYSTEM_ORDER: Object.freeze(['A', 'R', 'M', 'D', 'I']),
-    CATEGORIES: Object.freeze(CATEGORIES),
-    OCCASIONS: Object.freeze(OCCASIONS),
-    CATEGORY_FIT: Object.freeze(CATEGORY_FIT),
-    CAUTIONS: Object.freeze(CAUTIONS),
-    FOODS: Object.freeze(FOODS),
-    ILLNESSES: Object.freeze(ILLNESSES)
-  });
+  const CAT_SET = new Set(Object.keys(CATEGORIES));
+  const SYS_RE = /^[ARMDI]{1,5}$/;
+  const ID_RE = /^[a-z0-9-]{1,40}$/;
+  const str = function (v, max) { return typeof v === 'string' ? v.slice(0, max) : ''; };
+
+  /** Deep-clone + overlay translated strings. Locale is untrusted-ish (our own file) but still type-checked. */
+  function localized(base, loc) {
+    const L = loc && typeof loc === 'object' ? loc : {};
+    const pick = function (obj, key, field) { const o = L[obj] && L[obj][key]; return o && typeof o[field] === 'string' ? o[field] : null; };
+    const systems = {};
+    Object.keys(SYSTEMS).forEach(function (k) {
+      const s = SYSTEMS[k], o = (L.systems && L.systems[k]) || {};
+      systems[k] = Object.freeze({
+        id: s.id, icon: s.icon, color: s.color,
+        name: str(o.name, 60) || s.name, short: str(o.short, 60) || s.short,
+        desc: str(o.desc, 600) || s.desc, foodRole: str(o.foodRole, 600) || s.foodRole,
+        tooMuch: Object.freeze(Array.isArray(o.tooMuch) && o.tooMuch.length === s.tooMuch.length ? o.tooMuch.map(function (x) { return str(x, 120); }) : s.tooMuch.slice()),
+        tooLittle: Object.freeze(Array.isArray(o.tooLittle) && o.tooLittle.length === s.tooLittle.length ? o.tooLittle.map(function (x) { return str(x, 120); }) : s.tooLittle.slice())
+      });
+    });
+    const mapNames = function (src, key) {
+      const out = {};
+      Object.keys(src).forEach(function (k) {
+        const tr = L[key] && typeof L[key][k] === 'string' ? str(L[key][k], 60) : '';
+        out[k] = Object.freeze(Object.assign({}, src[k], { name: tr || src[k].name }));
+      });
+      return out;
+    };
+    const occasions = OCCASIONS.map(function (o) {
+      const tr = L.occasions && typeof L.occasions[o.id] === 'string' ? str(L.occasions[o.id], 40) : '';
+      return Object.freeze(Object.assign({}, o, { name: tr || o.name }));
+    });
+    const cautions = {};
+    Object.keys(CAUTIONS).forEach(function (k) { cautions[k] = (L.cautions && str(L.cautions[k], 400)) || CAUTIONS[k]; });
+    const illnesses = ILLNESSES.map(function (ill) {
+      const o = (L.illnesses && L.illnesses[ill.id]) || {};
+      const notes = Array.isArray(o.keyNotes) && o.keyNotes.length === ill.keyFoods.length ? o.keyNotes : null;
+      return Object.freeze({
+        id: ill.id, icon: ill.icon, systems: Object.freeze(ill.systems.slice()),
+        name: str(o.name, 80) || ill.name, nameEn: ill.name, summary: str(o.summary, 600) || ill.summary,
+        keyFoods: Object.freeze(ill.keyFoods.map(function (kf, i) { return Object.freeze([kf[0], notes ? str(notes[i], 200) : kf[1]]); })),
+        habits: Object.freeze(Array.isArray(o.habits) && o.habits.length === ill.habits.length ? o.habits.map(function (x) { return str(x, 200); }) : ill.habits.slice())
+      });
+    });
+    return { systems: systems, categories: mapNames(CATEGORIES, 'categories'), aisles: mapNames(AISLES, 'aisles'), occasions: occasions, cautions: cautions, illnesses: illnesses, pick: pick, L: L };
+  }
+
+  /**
+   * [v1.2.0] Build the frozen dataset from the externally loaded JSON files
+   * (food list and recipes are fetched on demand and cached by the service
+   * worker), optionally overlaid with a locale file. Validates every row so
+   * a corrupted/edited JSON file can't inject bad ids or break the UI.
+   */
+  function build(foodsJson, recipesJson, locale) {
+    if (!foodsJson || !Array.isArray(foodsJson.rows)) throw new Error('foods data missing');
+    const loc = localized(null, locale);
+    const seen = new Set();
+    const foods = [];
+    foodsJson.rows.forEach(function (r) {
+      if (!Array.isArray(r) || !ID_RE.test(r[0]) || seen.has(r[0]) || !CAT_SET.has(r[2]) || !SYS_RE.test(r[3])) return;
+      seen.add(r[0]);
+      const tr = loc.L.foods && Array.isArray(loc.L.foods[r[0]]) ? loc.L.foods[r[0]] : null;
+      const sys = Array.from(new Set(r[3].split('')));
+      foods.push(Object.freeze({
+        id: r[0], nameEn: str(r[1], 80), name: (tr && str(tr[0], 80)) || str(r[1], 80), cat: r[2],
+        sys: Object.freeze(sys),
+        note: (tr && str(tr[1], 400)) || str(r[4], 400),
+        cautions: Object.freeze((Array.isArray(r[5]) ? r[5] : []).filter(function (c) { return Object.prototype.hasOwnProperty.call(CAUTIONS, c); })),
+        aliases: Object.freeze((Array.isArray(r[6]) ? r[6] : []).filter(function (a) { return typeof a === 'string'; }).map(function (a) { return a.slice(0, 40); })),
+        aisle: AISLE_OVERRIDE[r[0]] || CATEGORY_AISLE[r[2]],
+        plant: !ANIMAL_CATS[r[2]]
+      }));
+    });
+    const recipes = [];
+    const rl = recipesJson && Array.isArray(recipesJson.recipes) ? recipesJson.recipes : [];
+    rl.forEach(function (x) {
+      if (!x || !ID_RE.test(x.id) || !Array.isArray(x.ingredients)) return;
+      const ing = x.ingredients.filter(function (id) { return seen.has(id); });
+      if (ing.length < 2) return;
+      const tr = loc.L.recipes && Array.isArray(loc.L.recipes[x.id]) ? loc.L.recipes[x.id] : null;
+      const steps = (tr && Array.isArray(tr[1]) ? tr[1] : (Array.isArray(x.steps) ? x.steps : [])).slice(0, 8).map(function (s) { return str(s, 300); });
+      recipes.push(Object.freeze({
+        id: x.id, name: (tr && str(tr[0], 80)) || str(x.name, 80),
+        occ: Object.freeze((Array.isArray(x.occ) ? x.occ : []).filter(function (o) { return ['b', 's1', 'l', 's2', 'd'].indexOf(o) !== -1; })),
+        minutes: Math.max(0, Math.min(600, Number(x.minutes) || 0)),
+        ingredients: Object.freeze(ing), steps: Object.freeze(steps)
+      }));
+    });
+    return Object.freeze({
+      VERSION: '1.2.0',
+      SYSTEMS: Object.freeze(loc.systems),
+      SYSTEM_ORDER: Object.freeze(['A', 'R', 'M', 'D', 'I']),
+      CATEGORIES: Object.freeze(loc.categories),
+      OCCASIONS: Object.freeze(loc.occasions),
+      CATEGORY_FIT: Object.freeze(CATEGORY_FIT),
+      CAUTIONS: Object.freeze(loc.cautions),
+      AISLES: Object.freeze(loc.aisles),
+      AISLE_ORDER: Object.freeze(AISLE_ORDER),
+      FOODS: Object.freeze(foods),
+      ILLNESSES: Object.freeze(loc.illnesses),
+      RECIPES: Object.freeze(recipes)
+    });
+  }
+
+  root.E2B_DATA_FACTORY = Object.freeze({ build: build });
 })(typeof window !== 'undefined' ? window : globalThis);

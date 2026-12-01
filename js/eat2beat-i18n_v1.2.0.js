@@ -1,0 +1,122 @@
+/*!
+ * eat2beat-i18n_v1.2.0.js — Eat2Beat Sickness UI strings (v1.2.0)
+ * [v1.2.0] New. English is built in; Spanish/Chinese UI strings and food/illness
+ * translations live in data/i18n_<lang>_v1.2.0.json and are fetched on demand.
+ * Lookup order: active locale → English → the key itself (never throws).
+ * {name} placeholders are filled from a vars object; values are inserted as
+ * text by the UI (textContent), so translations cannot inject markup.
+ */
+(function (root) {
+  'use strict';
+
+  const EN = {
+    // Chrome
+    skip: 'Skip to content', close: 'Close', tabToday: 'Today', tabFoods: 'Foods', tabPlan: 'Plan', tabPrevent: 'Prevent', tabMore: 'More',
+    today: 'Today', yesterday: 'Yesterday', tomorrow: 'Tomorrow', plan: 'Plan', preventTitle: 'Prevent illness', moreTitle: 'More',
+    profile: 'Profile', updated: 'Updated to the latest version.', installed: 'Installed — find Eat2Beat on your home screen.',
+    loadFailed: 'Couldn’t load the food list', loadFailedBody: 'Check your connection and try again. Once loaded, the app works offline.', retry: 'Retry',
+    saveFailed: 'Couldn’t save — storage is full or blocked. Export a backup from More.',
+    // Common
+    add: 'Add', save: 'Save', cancel: 'Cancel', done: 'Done', delete: 'Delete', rename: 'Rename', remove: 'Remove', clear: 'Clear', dismiss: 'Dismiss',
+    shuffle: 'Shuffle', copied: 'Copied to clipboard', copyFailed: 'Couldn’t copy — select the text manually.', noMatch: 'No foods match.',
+    foods: 'Foods', defenseSystems: 'Defense systems', mealsSnacks: 'Meals & snacks', supports: 'Supports', favorite: 'Favorite',
+    nFoods: '{n} foods', nSystems: '{n}/5 systems', nDays: '{n} days', minutes: '{n} min', streakDays: '{n}-day streak',
+    // Today
+    prevDay: 'Previous day', nextDay: 'Next day', jumpToday: 'Jump to today',
+    your555: 'Your 5x5x5', complete555: '5x5x5 complete!', planDay: 'Plan my day', finishDay: 'Finish my day',
+    suggestedDay: 'Suggested', tunedFor: 'Tuned for', favsPreferred: 'Favorites are preferred.', addToDay: 'Add to my day',
+    planAdded: 'Plan added to your day', dayAlreadyComplete: 'This day already covers all five systems.',
+    nothingLogged: 'Nothing logged yet.', addFoodTo: 'Add food to {occ}', saveAsTemplate: 'Save as template',
+    goalLine: 'Goal: 5 foods that cover all 5 defense systems, eaten across 5 meals and snacks.',
+    weeklyVariety: 'Weekly variety', varietyLine: '{plants} different plant foods (of {foods} foods) in the last 7 days. Aim for {target}.',
+    nudgeTitle: 'Missing today', nudgeQuick: 'Quick add to {occ}:', mealFull: 'That meal is full.',
+    // Picker
+    searchFoods: 'Search foods', recent: 'Recent', allFoods: 'All foods', stillMissing: 'Still missing', allSystemsCovered: 'All five systems covered',
+    pickerTip: 'Tap foods to select them.', templates: 'Templates',
+    // Food / illness / system detail
+    favAdd: 'Add to favorites', favRemove: 'Favorite', systemsSupported: 'Defense systems supported', caution: 'Caution',
+    guardsAgainst: 'Helps guard against', addTo: 'Add to {day}', grandSlam: 'Grand slam', grandSlamTip: 'Supports 4–5 defense systems',
+    systemsInvolved: 'Defense systems involved', keyFoods: 'Key foods', moreFoods: 'More helpful foods', beyondPlate: 'Beyond the plate',
+    addFocus: 'Add to my focus', inFocus: 'In my focus', inFamily: 'In my family history',
+    illDisclaimer: 'Food supports — but never replaces — screening, treatment and your clinician’s advice.',
+    tooHot: 'When overactive', tooWeak: 'When weakened', linkedIllnesses: 'Linked illnesses', browseSystemFoods: 'Browse {n} {name} foods',
+    // Foods tab
+    searchN: 'Search {n} foods', category: 'Category', allCategories: 'All categories', sort: 'Sort', sortAZ: 'A–Z', sortSystems: 'Most systems',
+    foodCount: '{n} of {total} foods', foodsTip: 'Dots show which of the 5 defense systems a food supports.',
+    // Scanner
+    scanTitle: 'Scan a barcode or label', barcode: 'Barcode', startCamera: 'Scan with camera', stopCamera: 'Stop camera', photoBarcode: 'Photo of barcode',
+    barcodeDigits: 'Barcode digits', lookUp: 'Look up', noDetector: 'Live scanning isn’t supported in this browser (e.g. iPhone Safari) — type the barcode digits or paste the ingredient list below.',
+    offPrivacy: 'Only the barcode number is sent to Open Food Facts. Ingredient lists are matched on your device.',
+    pasteLabel: 'Paste an ingredient list', pastePlaceholder: 'e.g. Ingredients: water, cooked chickpeas, tahini, olive oil, garlic, lemon juice…',
+    matchLabel: 'Match foods', labelResults: 'From the label', matchedN: '{n} Eat2Beat foods found — untick any you didn’t eat.',
+    noFoodsMatched: 'No Eat2Beat foods recognised.', addSelected: 'Add selected', badBarcode: 'Enter an 8–14 digit barcode.',
+    slowDown: 'One lookup every 2 seconds, please.', lookingUp: 'Looking up {code}…', productNotFound: 'Product not found in Open Food Facts. Try pasting the ingredient list.',
+    unknownProduct: 'Unknown product', noIngredients: 'No ingredient list on file for this product.', lookupFailed: 'Lookup failed. Try again or paste the ingredients.',
+    offline: 'You’re offline. Paste the ingredient list instead.', cameraFailed: 'Couldn’t start the camera. Check permissions.', noBarcodeInPhoto: 'No barcode found in that photo.',
+    meal: 'Meal', loggedN: 'Logged {n} foods',
+    // Plan tab
+    week: 'Week', grocery: 'Grocery', recipes: 'Recipes', planWeekTitle: 'Plan the week',
+    planWeekIntro: 'Get 7 days of 5x5x5 meals that rotate foods for variety and lean on your favorites and focus conditions.',
+    planNext7: 'Plan the next 7 days', weekPlanned: 'Week planned', weekOf: 'Week of {date}', replanWeek: 'Re-plan', groceryList: 'Grocery list',
+    confirmClearWeek: 'Clear this week’s plan?', logThisDay: 'Log this day',
+    groceryFor: 'Grocery list for', household: 'Household', extras: 'Extra items', addItem: 'Add an item', listFull: 'The list is full.',
+    groceryEmpty: 'Plan a week to build your grocery list, grouped by aisle.', shareList: 'Share list', clearChecked: 'Clear checked',
+    templatesIntro: 'Save meals you eat often, then log them in one tap.', newTemplate: 'New template', nameTemplate: 'Name this template',
+    templateName: 'Template name', templateSaved: 'Saved “{name}”', templateLogged: '“{name}”: {n} foods logged', templatesFull: 'Template limit reached.',
+    templateMax: 'Up to {n} foods per template.', noTemplates: 'No templates yet.', confirmDeleteTemplate: 'Delete “{name}”?', logTo: 'Log to {day}:',
+    recipesIntro: 'Simple recipes that cover 3 or more defense systems.', anyMeal: 'Any meal', withFavorites: 'Uses my favorites',
+    noRecipesFav: 'No recipes use your favorites yet — tap ♡ on foods you like.', ingredients: 'Ingredients', steps: 'Steps',
+    recipeNote: 'Use pantry basics (salt, pepper, water, stock) as needed. Check allergies and cautions on each food.',
+    // Prevent tab
+    riskProfile: 'My risk profile', riskIntro: 'Tap conditions that run in your family. They become automatic focus areas: plans favor the foods that guard against them, and you get a weekly summary below.',
+    thisWeek: 'Last 7 days', riskDays: 'Logged {n}/7 days', riskKey: 'Key foods eaten: {n}/{total}', tryKey: 'Try',
+    conditions: 'Preventable conditions', framework: 'The 5x5x5 framework',
+    fw1: '5 defense systems: angiogenesis, regeneration, microbiome, DNA protection and immunity.',
+    fw2: '5 foods a day that support them — aim to cover all five systems.', fw3: '5 eating opportunities: breakfast, lunch, dinner and two snacks.',
+    fwNote: 'Based on Dr. William W. Li’s book “Eat to Beat Disease” (2019). Prose here is an original summary.',
+    // More tab
+    householdIntro: 'Each person has their own log, favorites and risk profile. Templates and the grocery list are shared.',
+    addPerson: 'Add person', profileName: 'Name', switchedTo: 'Switched to {name}', manageHousehold: 'Manage household',
+    confirmDeleteProfile: 'Delete {name} and all of their logs?',
+    insights: 'Insights', currentStreak: 'Current streak', bestStreak: 'Best streak', completeDays: 'Complete days',
+    prevMonth: 'Previous month', nextMonth: 'Next month', heatmap: 'Systems covered per day,', legendLess: 'Less', legendMore: 'More',
+    coverageMonth: 'Days each system was covered (this month)',
+    doctorReport: 'Report for your doctor', reportIntro: 'A one-page summary of your eating pattern. Print it or save it as a PDF from the print dialog.',
+    range: 'Range', lastNDays: 'Last {n} days', printPdf: 'Print / save PDF', downloadReport: 'Download', printFailed: 'Printing isn’t available here — use Download.',
+    reportTitle: 'Eat2Beat — eating pattern summary', reportFor: '{name} · {from} – {to}', reportGenerated: 'Generated {date}',
+    summary: 'Summary', daysLogged: 'Days logged', avgSystems: 'Average defense systems per logged day', distinctFoods: 'Distinct foods eaten',
+    coverageBySystem: 'Coverage by defense system', ofLoggedDays: 'of logged days', healthFocus: 'Health focus', familyHistory: 'Family history',
+    focusAreas: 'Focus areas', topFoods: 'Most frequent foods', cautionExposure: 'Foods with cautions', noCautions: 'None logged.',
+    reportDisclaimer: 'Self-reported food log from the Eat2Beat app, based on Dr. William W. Li’s 5x5x5 framework. Educational only; not a diagnosis or medical advice.',
+    reminders: 'Reminders', remindersIntro: 'For dependable daily reminders, add them to your calendar. In-app alerts only fire while the app is open or recently used.',
+    addCalendar: 'Add 5 daily reminders to my calendar', inAppReminders: 'In-app reminders', nudgeAfter: '“Missing today” nudge after',
+    reminderTitle: 'Time for {occ}', reminderBody: 'Log a defense-boosting food in Eat2Beat.', notifBlocked: 'Notifications are blocked — reminders will show inside the app.',
+    language: 'Language',
+    installTitle: 'Install the app', installApp: 'Install Eat2Beat', installHow: 'iPhone: tap Share → Add to Home Screen. Android: browser menu → Install app.',
+    yourData: 'Your data', dataIntro: 'Everything stays on this device. Export a backup to move it to another phone.',
+    storageOff: 'Storage is blocked (private mode?) — changes won’t be kept.', exportBackup: 'Export backup', importBackup: 'Import backup',
+    eraseAll: 'Erase everything', confirmErase: 'Erase all people, logs, templates and settings on this device?', erased: 'All data erased',
+    backupSaved: 'Backup saved', fileTooLarge: 'That file is too large.', readFailed: 'Couldn’t read the file.', badBackup: 'That isn’t an Eat2Beat backup.',
+    confirmImport: 'Replace everything here with this backup ({people} people, {days} logged days)?', restored: 'Backup restored',
+    about: 'About', aboutLine: '{foods} foods, {ills} preventable conditions and {recipes} recipes, organized by Dr. William Li’s 5x5x5 framework.',
+    notAffiliated: 'Independent educational app; not affiliated with Dr. Li or his publishers.',
+    medicalDisclaimer: 'Not medical advice. Talk to your clinician before changing your diet, especially if you are pregnant, take medicines or have a health condition.',
+    version: 'Version'
+  };
+
+  let dict = EN, langCode = 'en';
+  function t(key, vars) {
+    let s = Object.prototype.hasOwnProperty.call(dict, key) ? dict[key] : (Object.prototype.hasOwnProperty.call(EN, key) ? EN[key] : key);
+    if (typeof s !== 'string') s = String(key);
+    if (vars) s = s.replace(/\{(\w+)\}/g, function (m, k) { return Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : m; });
+    return s;
+  }
+  /** Accept only string values for known keys (a bad locale file can't add or break keys). */
+  function setLocale(code, ui) {
+    if (!ui || typeof ui !== 'object' || code === 'en') { dict = EN; langCode = 'en'; return; }
+    const d = Object.create(null);
+    Object.keys(EN).forEach(function (k) { d[k] = typeof ui[k] === 'string' && ui[k] ? ui[k].slice(0, 600) : EN[k]; });
+    dict = d; langCode = code;
+  }
+  root.E2B_I18N = Object.freeze({ t: t, setLocale: setLocale, lang: function () { return langCode; }, EN_KEYS: Object.freeze(Object.keys(EN)) });
+})(typeof window !== 'undefined' ? window : globalThis);
