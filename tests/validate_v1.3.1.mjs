@@ -1,5 +1,5 @@
-// validate_v1.3.0.mjs — Eat2Beat Sickness v1.3.0 test suite.
-// Run: node tests/validate_v1.3.0.mjs   (Node 18+, no dependencies)
+// validate_v1.3.1.mjs — Eat2Beat Sickness v1.3.1 test suite.
+// Run: node tests/validate_v1.3.1.mjs   (Node 18+, no dependencies)
 // [v1.2.0] Loads the data/core factories with the on-demand JSON files, and covers
 // the new features: store migration, variety, nudges, week plans, grocery, recipes,
 // insights, risk summaries, label matching, calendar export and i18n coverage.
@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
-const VERSION = '1.3.0';
+const VERSION = '1.3.1';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => readFileSync(join(root, f), 'utf8');
 const json = (f) => JSON.parse(read(f));
@@ -41,7 +41,8 @@ test('version strings agree across files; sw precaches every asset', () => {
     `css/eat2beat_v${VERSION}.css`, `docs/USER_GUIDE_v${VERSION}.md`, `docs/DEVELOPER_GUIDE_v${VERSION}.md`, 'README.md', 'CHANGELOG.md'];
   for (const f of files) assert.ok(read(f).includes(VERSION), f + ' missing version');
   for (const f of ['index.html', 'sw.js', `js/eat2beat_v${VERSION}.js`, 'README.md']) {
-    assert.ok(!/_v1\.[01]\.0\.(js|css|json|md)/.test(read(f)), f + ' references a stale versioned file');
+    // [v1.3.1] Any versioned filename other than the current one is stale (was hard-coded to 1.0/1.1).
+    for (const m of read(f).matchAll(/_v(\d+\.\d+\.\d+)\.(js|css|json|md|mjs|py)/g)) assert.equal(m[1], VERSION, f + ' references a stale versioned file ' + m[0]);
   }
   const sw = read('sw.js'), html = read('index.html'), app = read(`js/eat2beat_v${VERSION}.js`);
   for (const m of html.matchAll(/(?:src|href)="((?:js|css|data)\/[^"]+)"/g)) assert.ok(sw.includes('./' + m[1]), 'sw.js does not precache ' + m[1]);
@@ -405,6 +406,19 @@ test('fasting: calendar export splits weekdays and shifts times', () => {
   assert.ok(/RRULE:FREQ=DAILY/.test(all) && !/BYDAY/.test(all));
   const off = C.buildICS({ now: new Date(2026, 11, 1, 9) });
   assert.equal((off.match(/RRULE:FREQ=DAILY/g) || []).length, 5, 'no schedule → v1.2 behaviour');
+});
+
+test('v1.3.1: fast.days is capped before de-dup; hostile fast values never throw', () => {
+  const big = Array.from({ length: 200000 }, (_, i) => i % 7);
+  const t0 = Date.now();
+  assert.ok(C.sanitizeFast({ mode: 'lunch', days: big }).days.length <= 7);
+  assert.ok(Date.now() - t0 < 200, 'sanitizeFast must be cheap on huge arrays');
+  for (const bad of [[], 0, 'x', { mode: {} }, { mode: 'lunch', days: 'mon' }, { mode: 'lunch', start: {}, hours: [], days: [null, -1, 7, 2.5] }, Object.create(null)]) {
+    const f = C.sanitizeFast(bad);
+    assert.ok(C.FAST_MODES.includes(f.mode) && Number.isInteger(f.hours));
+    C.fastingFor(f, '2026-12-01'); C.fastStatus(f, new Date(2026, 11, 1, 12));
+  }
+  assert.equal(C.fastStatus({ mode: 'lunch', start: '12:30', hours: 8, days: [0, 1, 2, 3, 4, 5, 6] }, new Date(NaN)), null);
 });
 
 console.log(`\n${passed} passed, ${failed} failed — ${D.FOODS.length} foods, ${D.ILLNESSES.length} illnesses, ${D.RECIPES.length} recipes.`);

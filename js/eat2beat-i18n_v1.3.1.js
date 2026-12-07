@@ -1,7 +1,7 @@
 /*!
- * eat2beat-i18n_v1.3.0.js — Eat2Beat Sickness UI strings (v1.3.0)
+ * eat2beat-i18n_v1.3.1.js — Eat2Beat Sickness UI strings (v1.3.1)
  * [v1.2.0] New. English is built in; Spanish/Chinese UI strings and food/illness
- * translations live in data/i18n_<lang>_v1.3.0.json and are fetched on demand.
+ * translations live in data/i18n_<lang>_v1.3.1.json and are fetched on demand.
  * Lookup order: active locale → English → the key itself (never throws).
  * {name} placeholders are filled from a vars object; values are inserted as
  * text by the UI (textContent), so translations cannot inject markup.
@@ -128,6 +128,7 @@
     everyDay: 'every day',
     remindersFastNote: 'Your fasting schedule shifts meal reminders on fasting days and adds a “window closes” alert.',
     fwFast: 'On a fasting day the goal is still 5 foods and 5 defense systems; only the number of meals drops (to 4 or 3).',
+    weekOutdated: 'This week plan was made under a different fasting schedule. Re-plan to match it.',
     durHM: '{h} h {m} min',
     durM: '{m} min',
     version: 'Version'

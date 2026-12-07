@@ -1,5 +1,5 @@
-{"version":"1.3.0",
- "note":"Original recipes written for Eat2Beat. ingredients = food ids from foods_v1.3.0.json; occ = suitable occasions.",
+{"version":"1.3.1",
+ "note":"Original recipes written for Eat2Beat. ingredients = food ids from foods_v1.3.1.json; occ = suitable occasions.",
  "recipes":[
   {"id":"berry-overnight-oats","name":"Berry-walnut overnight oats","occ":["b"],"minutes":5,
    "ingredients":["oats","soy-milk","blueberries","walnuts","chia-seeds","cinnamon"],

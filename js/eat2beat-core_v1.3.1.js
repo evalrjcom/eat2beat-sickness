@@ -1,5 +1,5 @@
 /*!
- * eat2beat-core_v1.3.0.js — Eat2Beat Sickness pure logic (v1.3.0)
+ * eat2beat-core_v1.3.1.js — Eat2Beat Sickness pure logic (v1.3.1)
  * No DOM access. [v1.2.0] Now a factory: E2B_CORE_FACTORY(D) is called once the
  * dataset has been built from the on-demand JSON files, and by the Node tests.
  *
@@ -146,7 +146,8 @@
       const h = Number(raw.hours);
       if (Number.isInteger(h) && h >= FAST_HOURS_MIN && h <= FAST_HOURS_MAX) f.hours = h;
       if (Array.isArray(raw.days)) {
-        const d = raw.days.filter(function (x, i, a) { return Number.isInteger(x) && x >= 0 && x <= 6 && a.indexOf(x) === i; }).sort(function (a, b) { return a - b; });
+        // [v1.3.1] cap the length before the O(n²) de-dup
+        const d = raw.days.slice(0, 14).filter(function (x, i, a) { return Number.isInteger(x) && x >= 0 && x <= 6 && a.indexOf(x) === i; }).sort(function (a, b) { return a - b; });
         f.days = d;
       }
       if (f.mode !== 'off' && !f.days.length) f.mode = 'off'; // a schedule with no days is off
@@ -413,7 +414,7 @@
      * Build/complete a 5x5x5 day: >=5 distinct foods covering all 5 systems,
      * every occasion filled. Greedy weighted set cover — O(F·k), F≈170.
      * opts: { favorites, focus, rand, avoidCautions, existing:day,
-     *         penalize:Set (v1.3.0 — foods already planned this week, for variety) }
+     *         penalize:Set (v1.3.1 — foods already planned this week, for variety) }
      * Returns only the suggested additions.
      */
     function planDay(opts) {
@@ -708,7 +709,7 @@
       const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
       const label = opts.labels || {};
       const body = icsEscape(cleanText(opts.body || 'Log a 5x5x5 food in Eat2Beat.', 200));
-      const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Eat2Beat Sickness//5x5x5 v1.3.0//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+      const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Eat2Beat Sickness//5x5x5 v1.3.1//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
       // [v1.3.0] Fasting: normal-day events recur only on non-fasting weekdays, and fasting-day events
       // (shifted times, skipped meals dropped, plus a "window closes" alarm) only on fasting weekdays.
       const fast = opts.fast && opts.fast.mode !== 'off' && FAST_SPEC[opts.fast.mode] ? opts.fast : null;
