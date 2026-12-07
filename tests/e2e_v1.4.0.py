@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""e2e_v1.3.1.py — Eat2Beat Sickness v1.3.1 browser end-to-end checks.
+"""e2e_v1.4.0.py — Eat2Beat Sickness v1.4.0 browser end-to-end checks.
 
 Run:  python3 -m http.server 8765 &   (from the repo root)
-      python3 tests/e2e_v1.3.1.py [base_url]
+      python3 tests/e2e_v1.4.0.py [base_url]
 Needs: pip install playwright && playwright install chromium
 Open Food Facts is mocked with page.route, so no real network calls are made.
 """
@@ -10,7 +10,7 @@ import asyncio, json, sys
 from playwright.async_api import async_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
-VERSION = '1.3.1'
+VERSION = '1.4.0'
 fails = []
 
 def check(cond, msg):
@@ -206,6 +206,36 @@ async def main():
         await pg.goto(BASE + '#plan')
         check(await pg.locator('.card.nudge', has_text='different fasting schedule').count() == 1, 'week plan flagged after the schedule changes')
         await pg.goto(BASE + '#more')
+        await pg.select_option('#fast-mode', 'off')
+
+        # --- [v1.4.0] Water & tea, window streak, weekly summary
+        await pg.goto(BASE + '#today')
+        await pg.locator('.date-label').click()  # earlier checks left the view on yesterday (in-memory only)
+        await pg.locator('.fluids button[aria-label="Add one Water"]').click()
+        await pg.locator('.fluids button[aria-label="Add one Water"]').click()
+        await pg.locator('.fluids button[aria-label="Add one Tea"]').click()
+        await pg.locator('.fluids button[aria-label="Remove one Tea"]').click()
+        water = await pg.evaluate("() => { const s = JSON.parse(localStorage.getItem('e2b.v2')); const l = s.profiles[s.active].log; return Object.values(l).map(d => (d.water || 0) + '/' + (d.tea || 0)); }")
+        check('2/0' in water, f'water counter persists, tea back to 0 ({water})')
+        await pg.reload(wait_until='networkidle')
+        await pg.wait_for_selector('.fluids .stepper strong')  # boot renders after the data fetch
+        check((await pg.locator('.fluids .stepper strong').first.inner_text()) == '2', 'water count survives reload')
+        await pg.goto(BASE + '#more')
+        await pg.select_option('#fast-mode', 'lunch')
+        await pg.goto(BASE + '#today')
+        await pg.wait_for_selector('.window-streak')
+        check('Window streak' in await pg.inner_text('.window-streak'), 'window streak shown on a fasting day')
+        await pg.locator('.window-streak button', has_text='ate outside my window').click()
+        check(await pg.locator('.window-streak button', has_text='tap to undo').count() == 1, 'outside-window mark toggles')
+        await pg.locator('.window-streak button', has_text='tap to undo').click()
+        await pg.goto(BASE + '#more')
+        await pg.wait_for_selector('.card.summary')
+        check('Weekly summary' in await pg.inner_text('.card.summary'), 'weekly summary under More')
+        check(await pg.locator('.card.summary', has_text='Weakest system').count() >= 1 or await pg.locator('.card.summary', has_text='Complete 5').count() == 1, 'summary lists coverage')
+        if await pg.locator('.card.summary button', has_text='Add to grocery list').count():
+            await pg.locator('.card.summary button', has_text='Add to grocery list').click()
+            extras = await pg.evaluate("() => JSON.parse(localStorage.getItem('e2b.v2')).shared.grocery.extra.length")
+            check(extras >= 1, 'summary suggestions land on the grocery list')
         await pg.select_option('#fast-mode', 'off')
 
         # --- Language switch

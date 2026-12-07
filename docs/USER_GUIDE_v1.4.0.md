@@ -1,4 +1,4 @@
-# Eat2Beat Sickness v1.3.1 — User Guide
+# Eat2Beat Sickness v1.4.0 — User Guide
 
 ## 1. Install it on your phone
 Open the app's web address in your phone's browser.
@@ -43,6 +43,9 @@ The five coloured dots next to each food show which systems it supports.
    - Skipped meals are greyed and marked *Skipped — fasting*. You can still log into them if you ate anyway.
    - Each active meal shows its scheduled time.
    - The *Meals & snacks* meter counts to 4 (delayed breakfast) or 3 (delayed lunch). You still need **5 foods across all 5 systems** for a complete day; you just eat them in fewer meals.
+
+9. **💧 Water & tea:** tap **+** or **−** to count glasses of water (goal 8) and cups of unsweetened tea for the day shown. Plain water, unsweetened tea and black coffee are fine while fasting.
+10. **🔥 Window streak** (fasting days only): the fasting card counts how many fasting days in a row you kept your eating window. A fasting day counts as kept once you've logged food. If you ate outside the window, tap **I ate outside my window** (tap again to undo). Days that aren't fasting days don't add to or break the streak.
 
 ## 4. Foods and scanning
 - Search ignores accents and punctuation. In Spanish or Chinese you can search in either that language or English.
@@ -89,6 +92,7 @@ The five coloured dots next to each food show which systems it supports.
   If you change the schedule after adding reminders to your calendar, delete the old Eat2Beat events first, then add them again.
 
   **Safety:** don't fast without your clinician's agreement if you are pregnant or breastfeeding, under 18, have had an eating disorder, or take insulin or other glucose-lowering medicine. Stop if you feel dizzy, faint or unwell. Water, plain tea and black coffee are fine while fasting.
+- **📊 Weekly summary:** the last 7 days at a glance. It appears on Today on Sundays and always here. It shows complete 5×5×5 days, average systems per day, your variety score, fasting windows kept, average water and tea, and your weakest defense system with up to four foods to fix it. **Add to grocery list** puts them on your list.
 - **📊 Insights:** current and best streak, and a month heatmap (darker means more systems covered, a gold ring marks a complete day; tap a day to open it). It also shows how often each system was covered that month.
 - **🩺 Report for your doctor:** a one-page summary of the last 30 or 90 days. It covers days logged, system coverage, most frequent foods, foods with cautions, and any family history and focus. Use **Print / save PDF** and choose *Save as PDF*, or **Download** to get an HTML file.
 - **⏰ Reminders:**

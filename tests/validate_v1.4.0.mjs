@@ -1,5 +1,5 @@
-// validate_v1.3.1.mjs — Eat2Beat Sickness v1.3.1 test suite.
-// Run: node tests/validate_v1.3.1.mjs   (Node 18+, no dependencies)
+// validate_v1.4.0.mjs — Eat2Beat Sickness v1.4.0 test suite.
+// Run: node tests/validate_v1.4.0.mjs   (Node 18+, no dependencies)
 // [v1.2.0] Loads the data/core factories with the on-demand JSON files, and covers
 // the new features: store migration, variety, nudges, week plans, grocery, recipes,
 // insights, risk summaries, label matching, calendar export and i18n coverage.
@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
-const VERSION = '1.3.1';
+const VERSION = '1.4.0';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => readFileSync(join(root, f), 'utf8');
 const json = (f) => JSON.parse(read(f));
@@ -408,7 +408,7 @@ test('fasting: calendar export splits weekdays and shifts times', () => {
   assert.equal((off.match(/RRULE:FREQ=DAILY/g) || []).length, 5, 'no schedule → v1.2 behaviour');
 });
 
-test('v1.3.1: fast.days is capped before de-dup; hostile fast values never throw', () => {
+test('v1.4.0: fast.days is capped before de-dup; hostile fast values never throw', () => {
   const big = Array.from({ length: 200000 }, (_, i) => i % 7);
   const t0 = Date.now();
   assert.ok(C.sanitizeFast({ mode: 'lunch', days: big }).days.length <= 7);
@@ -419,6 +419,69 @@ test('v1.3.1: fast.days is capped before de-dup; hostile fast values never throw
     C.fastingFor(f, '2026-12-01'); C.fastStatus(f, new Date(2026, 11, 1, 12));
   }
   assert.equal(C.fastStatus({ mode: 'lunch', start: '12:30', hours: 8, days: [0, 1, 2, 3, 4, 5, 6] }, new Date(NaN)), null);
+});
+
+// ---------- [v1.4.0] Window streak, water & tea, weekly summary ----------
+const dayKey = (n) => C.addDays('2026-12-09', -n); // 2026-12-09 is a Wednesday
+const eaten = (extra = {}) => ({ b: ['blueberries'], s1: [], l: ['salmon', 'walnuts'], s2: ['dark-chocolate'], d: ['broccoli'], ...extra });
+test('v1.4.0: sanitising water/tea/out; water-only days survive', () => {
+  const st = C.sanitizeStore({ schema: 2, active: 'p1', order: ['p1'], profiles: { p1: { name: 'A', log: {
+    '2026-12-01': { water: 5, tea: 2 }, '2026-12-02': { water: 999, b: ['blueberries'], out: 1 }, '2026-12-03': { water: -3, tea: 1.5, out: 1 },
+    '2026-12-04': { b: ['blueberries'], out: 'yes', water: '4' } } } } });
+  const L = st.profiles.p1.log;
+  deq(L['2026-12-01'], { b: [], s1: [], l: [], s2: [], d: [], water: 5, tea: 2 });
+  assert.equal(L['2026-12-02'].water, C.MAX_FLUID); assert.equal(L['2026-12-02'].out, 1);
+  assert.equal(L['2026-12-03'], undefined, 'invalid counters and out without food → dropped');
+  assert.equal(L['2026-12-04'].out, undefined); assert.equal(L['2026-12-04'].water, undefined);
+  assert.equal(C.scoreDay(L['2026-12-01']).foods, 0);
+  assert.equal(C.streak({ '2026-12-01': L['2026-12-01'] }, '2026-12-01'), 0);
+});
+test('v1.4.0: fasting window streak skips non-fasting days, breaks on misses and marks', () => {
+  // 2026-12-09 is a Wednesday. Schedule Mon–Fri; kept (food logged) on Tue, Mon, Sun, Thu, Wed(-7); Fri is missing.
+  const fast = { mode: 'lunch', start: '12:30', hours: 8, days: [1, 2, 3, 4, 5] };
+  const log = {};
+  for (const n of [1, 2, 3, 6, 7]) log[dayKey(n)] = eaten();
+  let a = C.fastAdherence(fast, log, dayKey(0), true);
+  assert.equal(a.streak, 2, 'Tue + Mon kept; weekend skipped; the missing Fri breaks it');
+  assert.equal(a.scheduled7, 4); assert.equal(a.kept7, 3, 'open today is pending, not counted');
+  a = C.fastAdherence(fast, log, dayKey(0), false);
+  assert.equal(a.streak, 0, 'closed window with nothing logged breaks it');
+  log[dayKey(0)] = eaten();
+  a = C.fastAdherence(fast, log, dayKey(0), false);
+  assert.equal(a.streak, 3); assert.equal(a.scheduled7, 5); assert.equal(a.kept7, 4);
+  log[dayKey(1)].out = 1;
+  a = C.fastAdherence(fast, log, dayKey(0), false);
+  assert.equal(a.streak, 1, 'marked outside the window breaks it'); assert.equal(a.kept7, 3);
+  deq(C.fastAdherence({ mode: 'off', start: '10:00', hours: 8, days: [1] }, log, dayKey(0), true), { streak: 0, scheduled7: 0, kept7: 0 });
+  assert.equal(C.windowKept(null), false);
+});
+test('v1.4.0: fluidStats and weeklySummary', () => {
+  const full = () => JSON.parse(JSON.stringify(FULL));
+  const log = {}; for (let n = 0; n < 7; n++) log[dayKey(n)] = full();
+  log[dayKey(0)].water = 8; log[dayKey(1)].water = 4; log[dayKey(1)].tea = 1;
+  const f = C.fluidStats(log, dayKey(6), dayKey(0));
+  assert.equal(f.days, 2); assert.equal(f.avgWater, 6); assert.equal(f.avgTea, 0.5);
+  const none = C.weeklySummary({}, null, [], dayKey(0), true);
+  assert.equal(none.logged, 0); assert.equal(none.weakest, null); deq(none.suggest, []);
+  const s = C.weeklySummary(log, null, [], dayKey(0), true);
+  assert.equal(s.logged, 7); assert.equal(s.complete, 7); assert.equal(s.fluids.days, 2);
+  assert.equal(s.weakest, null, 'all systems covered every day → no weakest system'); deq(s.suggest, []);
+  // Thin out 4 of 7 days (blueberries only) so some system is clearly weakest.
+  const thin = JSON.parse(JSON.stringify(log));
+  for (const k of Object.keys(thin).slice(0, 4)) thin[k] = { b: ['blueberries'], s1: [], l: [], s2: [], d: [] };
+  const ts = C.weeklySummary(thin, null, [], dayKey(0), true);
+  assert.ok(ts.weakest && ts.perSystem[ts.weakest] === Math.min(...Object.values(ts.perSystem)) && ts.perSystem[ts.weakest] < 7);
+  const seen = new Set(Object.values(FULL).flat()); seen.add('blueberries');
+  assert.equal(ts.suggest.length, 4);
+  for (const id of ts.suggest) {
+    const food = C.FOOD_BY_ID.get(id);
+    assert.ok(food.sys.includes(ts.weakest) && !seen.has(id) && !food.cautions.includes('alcohol'), id);
+  }
+  // A favorite that supports the weakest system jumps the queue.
+  const pick = D.FOODS.filter((x) => x.sys.includes(ts.weakest) && !seen.has(x.id) && !x.cautions.includes('alcohol')).pop();
+  assert.equal(C.weeklySummary(thin, null, [pick.id], dayKey(0), true).suggest[0], pick.id);
+  const fs = C.weeklySummary(log, { mode: 'lunch', start: '12:30', hours: 8, days: [0, 1, 2, 3, 4, 5, 6] }, [], dayKey(0), false);
+  assert.equal(fs.fast.streak, 7); assert.equal(fs.fast.kept7, 7);
 });
 
 console.log(`\n${passed} passed, ${failed} failed — ${D.FOODS.length} foods, ${D.ILLNESSES.length} illnesses, ${D.RECIPES.length} recipes.`);

@@ -1,5 +1,26 @@
 # Changelog — Eat2Beat Sickness
 
+## v1.4.0 — 2026-12-07
+### Added
+- **Fasting window streak:** the fasting card on Today shows consecutive fasting days kept and how many of this week's scheduled days were kept.
+  - A scheduled day counts as kept once food is logged, unless you tap **I ate outside my window**.
+  - Non-fasting days neither add nor break the streak, and today can't break it while its window is still open.
+  - The streak uses the current schedule to decide which past days were fasting days.
+- **💧 Water & tea log:** per-day counters (0–30) on Today, with a water goal of 8 glasses. A day can hold only water and tea. The doctor report shows the averages.
+- **📊 Weekly summary:** shown on Today on Sundays and always under More. It covers the last 7 days:
+  - complete 5×5×5 days, average systems per day and the variety score,
+  - fasting windows kept and the streak,
+  - water and tea averages,
+  - the weakest defense system with up to four foods to fix it (favorites first, never alcohol, nothing already eaten that week) and a one-tap **Add to grocery list**.
+- Doctor report: average water and tea, and the fasting-window result for the last 7 days.
+- Spanish and Chinese strings for all of the above.
+
+### Changed
+- Days may now carry `water`, `tea` (integers 1–30) and `out` (1). `sanitizeStore()` validates them; a day with only water or tea is kept, and `out` is dropped when a day has no food. Older stores and backups load unchanged.
+- `addFood()` decides whether a day is new by whether it has food, not whether it exists, so the fasting rule is still stamped on a day that only had water.
+- Removing the last food of a day removes it only if no water or tea remains.
+
+
 ## v1.3.1 — 2026-12-07
 ### Fixed
 - **Past days no longer change rule when edited.** `addFood()` re-stamped the fasting `need` on every add, so editing a 3-meal day after switching fasting off turned it into a 5-meal day and could break a streak. It now stamps only new days.

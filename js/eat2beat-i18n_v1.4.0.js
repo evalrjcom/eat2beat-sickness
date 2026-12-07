@@ -1,7 +1,7 @@
 /*!
- * eat2beat-i18n_v1.3.1.js — Eat2Beat Sickness UI strings (v1.3.1)
+ * eat2beat-i18n_v1.4.0.js — Eat2Beat Sickness UI strings (v1.4.0)
  * [v1.2.0] New. English is built in; Spanish/Chinese UI strings and food/illness
- * translations live in data/i18n_<lang>_v1.3.1.json and are fetched on demand.
+ * translations live in data/i18n_<lang>_v1.4.0.json and are fetched on demand.
  * Lookup order: active locale → English → the key itself (never throws).
  * {name} placeholders are filled from a vars object; values are inserted as
  * text by the UI (textContent), so translations cannot inject markup.
@@ -129,6 +129,31 @@
     remindersFastNote: 'Your fasting schedule shifts meal reminders on fasting days and adds a “window closes” alert.',
     fwFast: 'On a fasting day the goal is still 5 foods and 5 defense systems; only the number of meals drops (to 4 or 3).',
     weekOutdated: 'This week plan was made under a different fasting schedule. Re-plan to match it.',
+    // [v1.4.0] Fasting streak, water & tea, weekly summary
+    fluidsTitle: 'Water & tea',
+    waterLabel: 'Water',
+    teaLabel: 'Tea',
+    fluidAdd: 'Add one {what}',
+    fluidRemove: 'Remove one {what}',
+    fluidFastNote: 'Plain water, unsweetened tea and black coffee are fine while fasting.',
+    windowStreak: 'Window streak: {n} days',
+    windowKeptWeek: 'kept {k} of {s} this week',
+    windowMarkOut: 'I ate outside my window',
+    windowMarkKept: 'Marked outside window — tap to undo',
+    windowKeptNote: 'A fasting day counts as kept once you log food, unless you mark it.',
+    weeklySummary: 'Weekly summary',
+    wsEmpty: 'Log a few days to see your weekly summary.',
+    wsComplete: 'Complete 5×5×5 days: {n} of 7',
+    wsAvgSys: 'Average defense systems per day: {n} of 5',
+    wsFast: 'Fasting windows kept: {k} of {s}',
+    wsFluids: 'Water {w} glasses/day · tea {t} cups/day (days logged)',
+    wsWeakest: 'Weakest system: {name} — covered on {n} of 7 days',
+    wsTry: 'Try this week:',
+    wsAddGrocery: 'Add to grocery list',
+    wsAdded: 'Added {n} to your grocery list',
+    avgWater: 'Average water (glasses/day)',
+    reportKept: 'Fasting window kept {k} of {s} scheduled days (last 7 days).',
+    wsAllCovered: 'All 5 defense systems were covered on every logged day.',
     durHM: '{h} h {m} min',
     durM: '{m} min',
     version: 'Version'
