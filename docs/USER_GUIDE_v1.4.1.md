@@ -1,4 +1,4 @@
-# Eat2Beat Sickness v1.4.0 — User Guide
+# Eat2Beat Sickness v1.4.1 — User Guide
 
 ## 1. Install it on your phone
 Open the app's web address in your phone's browser.
@@ -101,6 +101,7 @@ The five coloured dots next to each food show which systems it supports.
   - **In-app reminders** only work while the app is open or was used recently, because phones pause web apps in the background.
 - **🌐 Language:** English, Español, 中文（简体）.
 - **💾 Your data:**
+  - Shows when you last exported a backup. If you have at least 5 logged days and no backup in the last 28 days, Today shows a **Back up your data** card; tap **Export backup**, or **Remind me in 14 days**.
   - **Export backup** saves everyone in the household as one file.
   - **Import backup** accepts backups from any version, including single-person v1.x backups.
   - **Erase everything** clears all data on this phone.

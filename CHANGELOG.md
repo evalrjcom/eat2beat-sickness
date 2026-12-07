@@ -1,5 +1,22 @@
 # Changelog — Eat2Beat Sickness
 
+## v1.4.1 — 2026-12-07
+### Added
+- **Backup reminder.** Everything lives on one phone, so Today shows a **💾 Back up your data** card when there are at least 5 logged days and no backup in the last 28 days (or ever).
+  - **Export backup** from the card, or **Remind me in 14 days**.
+  - *More → Your data* shows the last backup date.
+  - The date is recorded when you export; if the phone's share sheet is cancelled, it is rolled back. The exported file carries its own date.
+  - Stored as `settings.backup = {last, snooze}` (validated dates). Older stores and backups load unchanged.
+
+### Changed (performance)
+Measured with two years of logs on a 4×-throttled CPU:
+- **Tapping + or − on water/tea: about 24 ms → 3 ms.** Only the water & tea card is redrawn (keyboard focus stays on the button); a full render only happens when something else on screen depends on the counters.
+- **A full Today render: about 19 ms → 11 ms.**
+  - `streak()`, `bestStreak()` and the window streak use allocation-free `isComplete()` / `hasFood()` checks and one date cursor instead of parsing a date string per step (a long fasting streak parsed about 800 dates per render).
+  - `save()` no longer sorts every profile's 730 date keys on each save; it prunes the active profile only when it is over the cap.
+- The new predicates are fuzz-tested against `scoreDay()` and the v1.4.0 streak algorithms.
+
+
 ## v1.4.0 — 2026-12-07
 ### Added
 - **Fasting window streak:** the fasting card on Today shows consecutive fasting days kept and how many of this week's scheduled days were kept.

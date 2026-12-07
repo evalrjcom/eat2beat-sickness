@@ -1,7 +1,7 @@
 /*!
- * eat2beat-i18n_v1.4.0.js — Eat2Beat Sickness UI strings (v1.4.0)
+ * eat2beat-i18n_v1.4.1.js — Eat2Beat Sickness UI strings (v1.4.1)
  * [v1.2.0] New. English is built in; Spanish/Chinese UI strings and food/illness
- * translations live in data/i18n_<lang>_v1.4.0.json and are fetched on demand.
+ * translations live in data/i18n_<lang>_v1.4.1.json and are fetched on demand.
  * Lookup order: active locale → English → the key itself (never throws).
  * {name} placeholders are filled from a vars object; values are inserted as
  * text by the UI (textContent), so translations cannot inject markup.
@@ -154,6 +154,13 @@
     avgWater: 'Average water (glasses/day)',
     reportKept: 'Fasting window kept {k} of {s} scheduled days (last 7 days).',
     wsAllCovered: 'All 5 defense systems were covered on every logged day.',
+    // [v1.4.1] Backup reminder
+    backupDueTitle: 'Back up your data',
+    backupDueBody: 'Everything lives on this phone only. Your last backup was {date}.',
+    backupDueNever: 'Everything lives on this phone only, and you haven’t exported a backup yet.',
+    backupLater: 'Remind me in {n} days',
+    backupLast: 'Last backup: {date}',
+    backupNever: 'No backup yet',
     durHM: '{h} h {m} min',
     durM: '{m} min',
     version: 'Version'

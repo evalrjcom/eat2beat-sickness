@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""e2e_v1.4.0.py — Eat2Beat Sickness v1.4.0 browser end-to-end checks.
+"""e2e_v1.4.1.py — Eat2Beat Sickness v1.4.1 browser end-to-end checks.
 
 Run:  python3 -m http.server 8765 &   (from the repo root)
-      python3 tests/e2e_v1.4.0.py [base_url]
+      python3 tests/e2e_v1.4.1.py [base_url]
 Needs: pip install playwright && playwright install chromium
 Open Food Facts is mocked with page.route, so no real network calls are made.
 """
@@ -10,7 +10,7 @@ import asyncio, json, sys
 from playwright.async_api import async_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
-VERSION = '1.4.0'
+VERSION = '1.4.1'
 fails = []
 
 def check(cond, msg):
@@ -237,6 +237,36 @@ async def main():
             extras = await pg.evaluate("() => JSON.parse(localStorage.getItem('e2b.v2')).shared.grocery.extra.length")
             check(extras >= 1, 'summary suggestions land on the grocery list')
         await pg.select_option('#fast-mode', 'off')
+
+        # --- [v1.4.1] Backup reminder and partial fluid refresh
+        await pg.goto(BASE + '#today')
+        await pg.evaluate("""() => { const s = JSON.parse(localStorage.getItem('e2b.v2')); const p = s.profiles[s.active];
+          for (let n = 1; n <= 6; n++) { const d = new Date(); d.setDate(d.getDate() - 20 - n);
+            const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+            p.log[k] = { b: ['blueberries'], s1: [], l: [], s2: [], d: [] }; }
+          s.settings.backup = { last: null, snooze: null }; localStorage.setItem('e2b.v2', JSON.stringify(s)); }""")
+        await pg.reload(wait_until='networkidle')
+        await pg.wait_for_selector('.card.nudge:has-text("Back up your data")')
+        check(True, 'backup reminder shows with data and no backup')
+        await pg.locator('.card.nudge button', has_text='Remind me in 14 days').click()
+        check(await pg.locator('.card.nudge:has-text("Back up your data")').count() == 0, 'snooze hides the reminder')
+        await pg.evaluate("() => { const s = JSON.parse(localStorage.getItem('e2b.v2')); s.settings.backup.snooze = null; localStorage.setItem('e2b.v2', JSON.stringify(s)); }")
+        await pg.reload(wait_until='networkidle')
+        await pg.wait_for_selector('.card.nudge:has-text("Back up your data")')
+        async with pg.expect_download() as dl:
+            await pg.locator('.card.nudge button', has_text='Export backup').click()
+        bk2 = json.load(open(await (await dl.value).path(), encoding='utf-8'))
+        check(bk2['store']['settings']['backup']['last'] is not None, 'exported file records its own backup date')
+        check(await pg.locator('.card.nudge:has-text("Back up your data")').count() == 0, 'export clears the reminder')
+        await pg.goto(BASE + '#more')
+        check('Last backup:' in await pg.inner_text('#main'), 'More shows the last backup date')
+        await pg.goto(BASE + '#today')
+        await pg.locator('.date-label').click()
+        await pg.locator('.fluids button[aria-label="Add one Tea"]').focus()
+        await pg.keyboard.press('Enter')
+        check(await pg.evaluate("() => document.activeElement && document.activeElement.getAttribute('aria-label')") == 'Add one Tea', 'focus stays on the stepper button after a tap')
+        await pg.keyboard.press('Enter')
+        await pg.locator('.fluids button[aria-label="Remove one Tea"]').click(); await pg.locator('.fluids button[aria-label="Remove one Tea"]').click()
 
         # --- Language switch
         await pg.goto(BASE + '#more')

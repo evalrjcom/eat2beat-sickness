@@ -1,5 +1,5 @@
 /*!
- * eat2beat_v1.4.0.js — Eat2Beat Sickness UI (v1.4.0)
+ * eat2beat_v1.4.1.js — Eat2Beat Sickness UI (v1.4.1)
  * Vanilla JS, no dependencies. All DOM is built with createElement/textContent
  * (no innerHTML), so the strict CSP in index.html holds.
  *
@@ -13,11 +13,11 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.4.0';
+  const VERSION = '1.4.1';
   const STORE_KEY = 'e2b.v2';          // [v1.2.0] household store (schema 2)
   const LEGACY_KEY = 'e2b.state';      // v1.x single-user state, migrated on first run
-  const DATA_FILES = { foods: 'data/foods_v1.4.0.json', recipes: 'data/recipes_v1.4.0.json' };
-  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.4.0.json'; };
+  const DATA_FILES = { foods: 'data/foods_v1.4.1.json', recipes: 'data/recipes_v1.4.1.json' };
+  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.4.1.json'; };
   const OFF_API = 'https://world.openfoodfacts.org/api/v2/product/';
   const I18N = window.E2B_I18N;
   const t = I18N.t;
@@ -99,7 +99,9 @@
   function isFav(id) { return favSet().has(id); }
   function save() {
     favCache = null;
-    S.order.forEach(function (id) { C.pruneLog(S.profiles[id]); });
+    // [v1.4.1] Pruning sorted every profile's 730 keys on every save; only the active profile changes and only
+    // needs it once it is over the cap (stores are already bounded by sanitizeStore on load/import).
+    if (Object.keys(P().log).length > 730) C.pruneLog(P());
     try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); storageOk = true; }
     catch (e) {
       if (storageOk) toast(t('saveFailed'));
@@ -566,8 +568,16 @@
     const day = dayOf(k, true);
     const v = Math.max(0, Math.min(C.MAX_FLUID, (day[field] || 0) + delta));
     if (v) day[field] = v; else delete day[field];
-    if (C.scoreDay(day).foods === 0 && !(day.water > 0 || day.tea > 0)) delete P().log[k];
-    save(); render();
+    if (!C.hasFood(day) && !(day.water > 0 || day.tea > 0)) delete P().log[k];
+    save();
+    // [v1.4.1] Redraw only the water & tea card (a full Today render re-walks the streaks). Other cards that
+    // show fluid averages (Sunday summary) are rare, so fall back to a full render when one is on screen.
+    const old = document.querySelector('.fluids');
+    if (!old || document.querySelector('.card.summary') || ui.tab !== 'today' || k !== curKey()) { render(); return; }
+    const had = document.activeElement && document.activeElement.getAttribute('aria-label');
+    const fresh = fluidCard(k, !!C.fastingFor(P().fast, k));
+    old.replaceWith(fresh);
+    if (had) { const b = fresh.querySelector('button[aria-label="' + had.replace(/"/g, '\\"') + '"]'); if (b && !b.disabled) b.focus(); }
   }
   function fluidRow(k, field, label, value, goal) {
     return h('div', { class: 'fluid-row' },
@@ -788,9 +798,18 @@
         })) : h('p', { class: 'muted small' }, t('nothingLogged')));
     });
 
+    // [v1.4.1] Backup reminder: only on today's view, once per snooze period.
+    const backup = k === tk && C.backupDue(S, tk) ? h('section', { class: 'card nudge', role: 'status' },
+      h('h3', null, '💾 ' + t('backupDueTitle')),
+      h('p', { class: 'muted small' }, S.settings.backup.last ? t('backupDueBody', { date: prettyDate(S.settings.backup.last, true) }) : t('backupDueNever')),
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn small primary', type: 'button', onclick: exportData }, '⬇︎ ' + t('exportBackup')),
+        h('button', { class: 'btn small ghost', type: 'button', onclick: function () {
+          S.settings.backup.snooze = C.addDays(tk, C.BACKUP_SNOOZE_DAYS); save(); render();
+        } }, t('backupLater', { n: C.BACKUP_SNOOZE_DAYS })))) : null;
     const fluids = fluidCard(k, !!fast);
     const sunday = k === tk && new Date().getDay() === 0 ? weeklySummaryCard() : null; // [v1.4.0]
-    return h('div', { class: 'view' }, nav, fastCard, sunday, score, nudge,
+    return h('div', { class: 'view' }, nav, backup, fastCard, sunday, score, nudge,
       planCard || (sc.complete ? null : h('button', { class: 'btn block plan-btn', type: 'button', onclick: function () { makePlan(k); } },
         '✨ ' + (sc.foods ? t('finishDay') : t('planDay')))),
       meals, fluids, varietyCard,
@@ -1348,16 +1367,20 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
   }
   function exportData() {
+    // [v1.4.1] Record the backup date *before* serialising so the file carries it; undo if the share sheet is cancelled.
+    const prev = { last: S.settings.backup.last, snooze: S.settings.backup.snooze };
+    S.settings.backup.last = C.todayKey(); S.settings.backup.snooze = null; save();
+    const undo = function () { S.settings.backup.last = prev.last; S.settings.backup.snooze = prev.snooze; save(); render(); };
     const json = JSON.stringify({ app: 'eat2beat', version: VERSION, exported: new Date().toISOString(), store: S }, null, 2);
     const name = 'eat2beat-backup-' + C.todayKey() + '.json';
     try {
       const file = new File([json], name, { type: 'application/json' });
       if (navigator.canShare && navigator.canShare({ files: [file] }) && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
-        navigator.share({ files: [file], title: 'Eat2Beat backup' }).catch(function (e) { if (e && e.name !== 'AbortError') downloadFile(json, name, 'application/json'); });
+        navigator.share({ files: [file], title: 'Eat2Beat backup' }).then(function () { render(); }, function (e) { if (e && e.name === 'AbortError') undo(); else { downloadFile(json, name, 'application/json'); render(); } });
         return;
       }
     } catch (e) { /* fall through */ }
-    downloadFile(json, name, 'application/json'); toast(t('backupSaved'));
+    downloadFile(json, name, 'application/json'); toast(t('backupSaved')); render();
   }
   function dataCard() {
     const fileIn = h('input', { type: 'file', accept: 'application/json,.json', class: 'visually-hidden', 'aria-label': t('importBackup') });
@@ -1387,6 +1410,7 @@
     return h('section', { class: 'card' },
       h('h2', null, '💾 ' + t('yourData')),
       h('p', { class: 'muted small' }, t('dataIntro')),
+      h('p', { class: 'muted small' }, S.settings.backup.last ? t('backupLast', { date: prettyDate(S.settings.backup.last, true) }) : t('backupNever')),
       storageOk ? null : h('p', { class: 'caution' }, t('storageOff')),
       h('div', { class: 'actions' },
         h('button', { class: 'btn', type: 'button', onclick: exportData }, '⬇︎ ' + t('exportBackup')),
