@@ -1,28 +1,28 @@
-# Eat2Beat Sickness v1.3.0 — Developer Guide
+# Eat2Beat Sickness v1.3.1 — Developer Guide
 
 ## Architecture
 Plain browser JavaScript: no frameworks, no build step, no dependencies. Four scripts load in order:
 
-1. `js/eat2beat-i18n_v1.3.0.js` → `window.E2B_I18N`: `t(key, vars)`, `setLocale(code, ui)`, `lang()`, `EN_KEYS`.
+1. `js/eat2beat-i18n_v1.3.1.js` → `window.E2B_I18N`: `t(key, vars)`, `setLocale(code, ui)`, `lang()`, `EN_KEYS`.
    - English strings are built in.
    - Lookup order is active locale → English → the key itself.
    - `setLocale` only accepts string values for known keys, so a bad locale file can't add keys or break the UI.
-2. `js/eat2beat-data_v1.3.0.js` → `window.E2B_DATA_FACTORY.build(foodsJson, recipesJson, locale)`.
+2. `js/eat2beat-data_v1.3.1.js` → `window.E2B_DATA_FACTORY.build(foodsJson, recipesJson, locale)`.
    - Holds the static definitions: systems, categories, occasions, cautions, illnesses and aisles.
    - Validates every JSON row: id regex, known category, `ARMDI` systems, de-duplication.
    - Overlays translations and returns a frozen dataset.
-3. `js/eat2beat-core_v1.3.0.js` → `window.E2B_CORE_FACTORY(D)`.
+3. `js/eat2beat-core_v1.3.1.js` → `window.E2B_CORE_FACTORY(D)`.
    - Pure logic with no DOM access, so the tests run it in Node via `vm`.
-4. `js/eat2beat_v1.3.0.js` → the UI.
+4. `js/eat2beat_v1.3.1.js` → the UI.
    - Async boot, hash router (`#today`, `#foods`, `#plan`, `#prevent`, `#more`; the v1.x links `#illness` and `#systems` map to `#prevent`).
    - One `<dialog>` bottom sheet.
 
 ### Data on demand
 | File | Contents |
 |---|---|
-| `data/foods_v1.3.0.json` | `{version, rows: [[id, name, category, "ARMDI", note, cautions[], aliases[]], …]}`; aliases are ingredient-label synonyms for matching |
-| `data/recipes_v1.3.0.json` | `{version, recipes: [{id, name, occ[], minutes, ingredients[foodId], steps[]}]}` |
-| `data/i18n_es_v1.3.0.json`, `data/i18n_zh_v1.3.0.json` | `{ui: {...}, data: {categories, occasions, aisles, cautions, systems, foods: {id: [name, note]}, illnesses: {id: {name, summary, habits[], keyNotes[]}}, recipes: {id: [name, steps[]]}}}` |
+| `data/foods_v1.3.1.json` | `{version, rows: [[id, name, category, "ARMDI", note, cautions[], aliases[]], …]}`; aliases are ingredient-label synonyms for matching |
+| `data/recipes_v1.3.1.json` | `{version, recipes: [{id, name, occ[], minutes, ingredients[foodId], steps[]}]}` |
+| `data/i18n_es_v1.3.1.json`, `data/i18n_zh_v1.3.1.json` | `{ui: {...}, data: {categories, occasions, aisles, cautions, systems, foods: {id: [name, note]}, illnesses: {id: {name, summary, habits[], keyNotes[]}}, recipes: {id: [name, steps[]]}}}` |
 
 How the files are loaded:
 - Boot fetches foods and recipes, plus the locale file when the language isn't English.
@@ -30,7 +30,7 @@ How the files are loaded:
 - A failed load shows a retry card. A missing locale falls back to English.
 - `index.html` preloads the foods file. `sw.js` precaches all four data files, so the app works offline after one visit.
 
-The locale files are **generated**: edit `tools/i18n/<lang>.py`, then run `python3 tools/i18n/build_i18n_v1.3.0.py`. The script fails if any food, recipe, note or step count is missing.
+The locale files are **generated**: edit `tools/i18n/<lang>.py`, then run `python3 tools/i18n/build_i18n_v1.3.1.py`. The script fails if any food, recipe, note or step count is missing.
 
 ### Store (schema 2, `localStorage['e2b.v2']`)
 ```json
@@ -167,10 +167,10 @@ A real push setup would need Web Push (VAPID keys plus a small server that store
 
 ### Running tests locally
 ```bash
-node tests/validate_v1.3.0.mjs                    # 20 suites
-TZ=Australia/Lord_Howe node tests/validate_v1.3.0.mjs
+node tests/validate_v1.3.1.mjs                    # 21 suites
+TZ=Australia/Lord_Howe node tests/validate_v1.3.1.mjs
 python3 -m http.server 8765 &                     # then:
-python3 tests/e2e_v1.3.0.py http://localhost:8765/   # needs: pip install playwright && playwright install chromium
+python3 tests/e2e_v1.3.1.py http://localhost:8765/   # needs: pip install playwright && playwright install chromium
 ```
 
 ## Releasing a new version (keep every reference in sync)

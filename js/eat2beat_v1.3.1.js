@@ -1,5 +1,5 @@
 /*!
- * eat2beat_v1.3.0.js — Eat2Beat Sickness UI (v1.3.0)
+ * eat2beat_v1.3.1.js — Eat2Beat Sickness UI (v1.3.1)
  * Vanilla JS, no dependencies. All DOM is built with createElement/textContent
  * (no innerHTML), so the strict CSP in index.html holds.
  *
@@ -13,11 +13,11 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.3.0';
+  const VERSION = '1.3.1';
   const STORE_KEY = 'e2b.v2';          // [v1.2.0] household store (schema 2)
   const LEGACY_KEY = 'e2b.state';      // v1.x single-user state, migrated on first run
-  const DATA_FILES = { foods: 'data/foods_v1.3.0.json', recipes: 'data/recipes_v1.3.0.json' };
-  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.3.0.json'; };
+  const DATA_FILES = { foods: 'data/foods_v1.3.1.json', recipes: 'data/recipes_v1.3.1.json' };
+  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.3.1.json'; };
   const OFF_API = 'https://world.openfoodfacts.org/api/v2/product/';
   const I18N = window.E2B_I18N;
   const t = I18N.t;
@@ -139,8 +139,11 @@
     if (n < 5) day.need = n; else delete day.need;
   }
   function addFood(k, occ, id, quiet) {
+    const had = !!dayOf(k);
     const day = dayOf(k, true);
-    syncNeed(k, day);
+    // [v1.3.1] Stamp only brand-new days. Re-stamping on every add let an edit to a past day silently
+    // swap its rule (3 meals → 5) and break a streak after the schedule had been turned off.
+    if (!had) syncNeed(k, day);
     if (day[occ].indexOf(id) !== -1) return false;
     if (day[occ].length >= C.MAX_PER_OCCASION) { if (!quiet) toast(t('mealFull')); return false; }
     day[occ].push(id); save(); return true;
@@ -523,13 +526,14 @@
   function fmtHours(x) { return (Math.round(x * 4) / 4).toLocaleString(fmtLocale()); }
   /** Today's window card. The status line re-computes every 30 s while it stays on screen. */
   function fastingStatusCard(fast, st) {
-    const line = h('p', { class: 'fast-line', role: 'status' }, fastLine(fast, st));
+    // [v1.3.1] role=timer is not a live region, so a screen reader isn't interrupted every 30 s.
+    const line = h('p', { class: 'fast-line', role: 'timer' }, fastLine(fast, st));
     clearInterval(fastTicker);
     if (st) fastTicker = setInterval(function () {
       if (!line.isConnected) { clearInterval(fastTicker); return; }
       const now = C.fastStatus(P().fast);
       if (!now) { clearInterval(fastTicker); return; }
-      line.textContent = fastLine(fast, now);
+      line.textContent = fastLine(now.sched, now); // [v1.3.1] today's schedule, so it stays right across midnight
     }, 30000);
     return h('section', { class: 'card fasting state-' + (st ? st.state : 'plan') },
       h('div', { class: 'score-head' }, h('h3', null, '⏳ ' + t('fastDayTitle')),
@@ -772,7 +776,13 @@
       h('button', { class: 'btn primary', type: 'button', onclick: makeWeek }, '✨ ' + t('planNext7')));
     const ids = C.weekFoodIds(w);
     const days = Object.keys(w.days).sort();
+    // [v1.3.1] The plan was built under another fasting schedule: warn instead of showing meals that
+    // now fall in skipped slots. (Compared per remaining day; nothing extra is stored.)
+    const outdated = days.some(function (k) { return k >= tk && (w.days[k].need || 5) !== C.needFor(pr.fast, k); });
     return h('div', { class: 'stack' },
+      outdated ? h('section', { class: 'card nudge', role: 'status' },
+        h('p', null, '⏳ ' + t('weekOutdated')),
+        h('button', { class: 'btn small primary', type: 'button', onclick: makeWeek }, '🔀 ' + t('replanWeek'))) : null,
       h('section', { class: 'card' },
         h('div', { class: 'score-head' }, h('h2', null, t('weekOf', { date: prettyDate(w.start) })), h('span', { class: 'badge' }, '🌈 ' + t('nFoods', { n: ids.size }))),
         h('div', { class: 'actions' },
@@ -1161,7 +1171,8 @@
   function msUntil(hhmm) {
     const p = hhmm.split(':').map(Number), now = new Date();
     const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), p[0], p[1], 0, 0);
-    if (at <= now) at.setDate(at.getDate() + 1);
+    // [v1.3.1] <1 s counts as passed: timers can fire a few ms early and would re-fire (double notification).
+    if (at - now < 1000) at.setDate(at.getDate() + 1);
     return at - now;
   }
   /**
@@ -1185,7 +1196,7 @@
       list.forEach(function (x) {
         const pt = x[1].split(':').map(Number);
         const ms = new Date(base.getFullYear(), base.getMonth(), base.getDate(), pt[0], pt[1], 0, 0) - now;
-        if (ms > 0 && ms < wait) { wait = ms; next = { occ: x[0], key: k }; }
+        if (ms >= 1000 && ms < wait) { wait = ms; next = { occ: x[0], key: k }; } // [v1.3.1] same early-fire guard
       });
     });
     if (next) remTimer = setTimeout(function () {

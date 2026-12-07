@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""e2e_v1.3.0.py — Eat2Beat Sickness v1.3.0 browser end-to-end checks.
+"""e2e_v1.3.1.py — Eat2Beat Sickness v1.3.1 browser end-to-end checks.
 
 Run:  python3 -m http.server 8765 &   (from the repo root)
-      python3 tests/e2e_v1.3.0.py [base_url]
+      python3 tests/e2e_v1.3.1.py [base_url]
 Needs: pip install playwright && playwright install chromium
 Open Food Facts is mocked with page.route, so no real network calls are made.
 """
@@ -10,7 +10,7 @@ import asyncio, json, sys
 from playwright.async_api import async_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
-VERSION = '1.3.0'
+VERSION = '1.3.1'
 fails = []
 
 def check(cond, msg):
@@ -179,6 +179,34 @@ async def main():
         await pg.wait_for_function('!document.getElementById("fast-start")')
         await pg.goto(BASE + '#today')
         check(await pg.locator('.card.fasting').count() == 0 and await pg.locator('.meal.skipped').count() == 0, 'turning fasting off restores 5 meals')
+
+        # --- [v1.3.1] Editing a past day must not swap its stored fasting rule; stale week plans are flagged
+        await pg.goto(BASE + '#more')
+        await pg.evaluate("""() => { const s = JSON.parse(localStorage.getItem('e2b.v2')); const p = s.profiles[s.active];
+          const d = new Date(); d.setDate(d.getDate() - 1);
+          const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+          p.log[k] = { b: [], s1: [], l: ['salmon'], s2: ['walnuts'], d: ['broccoli', 'blueberries', 'oats'], need: 3 };
+          p.fast = { mode: 'off', start: '10:00', hours: 8, days: [0,1,2,3,4,5,6] }; p.week = null;
+          localStorage.setItem('e2b.v2', JSON.stringify(s)); window.__k = k; }""")
+        await pg.goto(BASE + '#today')
+        await pg.reload(wait_until='networkidle')
+        await pg.locator('.date-nav .icon-btn').first.click()
+        await pg.locator('.meal-head .btn.primary').first.click()
+        await pg.wait_for_selector('#sheet .food-row')
+        await pg.locator('#sheet .food-row').first.click()
+        await pg.keyboard.press('Escape')
+        await pg.wait_for_function('!document.getElementById("sheet").open')
+        need = await pg.evaluate("() => { const s = JSON.parse(localStorage.getItem('e2b.v2')); return Object.values(s.profiles[s.active].log).filter(d => d.need === 3).length; }")
+        check(need >= 1, 'editing a past day keeps its stored 3-meal rule')
+        await pg.goto(BASE + '#plan')
+        await pg.locator('button', has_text='Plan the next 7 days').click()
+        await pg.wait_for_selector('.day-plan')
+        await pg.goto(BASE + '#more')
+        await pg.select_option('#fast-mode', 'lunch')
+        await pg.goto(BASE + '#plan')
+        check(await pg.locator('.card.nudge', has_text='different fasting schedule').count() == 1, 'week plan flagged after the schedule changes')
+        await pg.goto(BASE + '#more')
+        await pg.select_option('#fast-mode', 'off')
 
         # --- Language switch
         await pg.goto(BASE + '#more')

@@ -1,5 +1,16 @@
 # Changelog — Eat2Beat Sickness
 
+## v1.3.1 — 2026-12-07
+### Fixed
+- **Past days no longer change rule when edited.** `addFood()` re-stamped the fasting `need` on every add, so editing a 3-meal day after switching fasting off turned it into a 5-meal day and could break a streak. It now stamps only new days.
+- **Stale week plan:** after changing the fasting schedule, the Plan tab warns that the plan was made under a different schedule and offers a re-plan.
+- **Midnight rollover:** the live window status used the schedule captured when the card was drawn, so a tab left open overnight showed yesterday's window. It now uses today's.
+- **Double reminders:** timers that fire a few ms early could trigger the same notification twice; events less than 1 s away are now treated as already fired.
+- **Screen readers:** the window status is a `timer` role instead of a live region, so it is no longer announced every 30 s.
+- **Hardening:** `fast.days` is capped at 14 entries before de-duplication, so a hostile backup can't force quadratic work.
+- **Tests:** the stale-filename check now rejects any versioned filename other than the current one (it only knew 1.0 and 1.1).
+
+
 ## v1.3.0 — 2026-12-01
 ### Added
 - **Fasting schedule (time-restricted eating), per person** under *More → ⏳ Fasting schedule*:
