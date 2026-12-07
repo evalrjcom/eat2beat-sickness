@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""e2e_v1.4.1.py — Eat2Beat Sickness v1.4.1 browser end-to-end checks.
+"""e2e_v1.5.0.py — Eat2Beat Sickness v1.5.0 browser end-to-end checks.
 
 Run:  python3 -m http.server 8765 &   (from the repo root)
-      python3 tests/e2e_v1.4.1.py [base_url]
+      python3 tests/e2e_v1.5.0.py [base_url]
 Needs: pip install playwright && playwright install chromium
 Open Food Facts is mocked with page.route, so no real network calls are made.
 """
@@ -10,7 +10,7 @@ import asyncio, json, sys
 from playwright.async_api import async_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
-VERSION = '1.4.1'
+VERSION = '1.5.0'
 fails = []
 
 def check(cond, msg):
@@ -267,6 +267,25 @@ async def main():
         check(await pg.evaluate("() => document.activeElement && document.activeElement.getAttribute('aria-label')") == 'Add one Tea', 'focus stays on the stepper button after a tap')
         await pg.keyboard.press('Enter')
         await pg.locator('.fluids button[aria-label="Remove one Tea"]').click(); await pg.locator('.fluids button[aria-label="Remove one Tea"]').click()
+
+        # --- [v1.5.0] Ramp-up
+        await pg.goto(BASE + '#more')
+        await pg.select_option('#fast-mode', 'breakfast')
+        await pg.wait_for_selector('#ramp-on')
+        await pg.locator('#ramp-on').check()
+        await pg.wait_for_selector('.fasting-ramp')
+        check('Ramp-up week 1 of 2' in await pg.inner_text('#fasting-card .fasting-ramp'), 'ramp-up status shown after enabling')
+        await pg.select_option('#ramp-weeks', '3')
+        check('week 1 of 3' in await pg.inner_text('#fasting-card .fasting-ramp'), 'ramp length changes')
+        await pg.goto(BASE + '#today')
+        await pg.locator('.date-label').click()
+        await pg.wait_for_selector('.card.fasting .fasting-ramp')
+        check('12 h window' in await pg.inner_text('.card.fasting .fasting-ramp'), 'Today shows the wider first-week window')
+        check('22:00' in await pg.inner_text('.card.fasting'), 'window ends at 22:00 in week 1')
+        await pg.goto(BASE + '#more')
+        await pg.locator('#ramp-on').uncheck()
+        await pg.wait_for_function('!document.querySelector("#fasting-card .fasting-ramp")')
+        await pg.select_option('#fast-mode', 'off')
 
         # --- Language switch
         await pg.goto(BASE + '#more')

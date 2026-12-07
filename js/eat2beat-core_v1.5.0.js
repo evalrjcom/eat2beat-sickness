@@ -1,5 +1,5 @@
 /*!
- * eat2beat-core_v1.4.1.js — Eat2Beat Sickness pure logic (v1.4.1)
+ * eat2beat-core_v1.5.0.js — Eat2Beat Sickness pure logic (v1.5.0)
  * No DOM access. [v1.2.0] Now a factory: E2B_CORE_FACTORY(D) is called once the
  * dataset has been built from the on-demand JSON files, and by the Node tests.
  *
@@ -72,7 +72,11 @@
 
     // ---------- Store (schema 2: household) ----------
     function emptyDay() { const o = {}; OCC_IDS.forEach(function (id) { o[id] = []; }); return o; }
-    function defaultFast() { return { mode: 'off', start: '10:00', hours: 8, days: [0, 1, 2, 3, 4, 5, 6] }; }
+    // [v1.5.0] Ramp-up: ease into the target window. `start` (YYYY-MM-DD or null = off), `from` = first-week window
+    // in hours, `weeks` = how many weeks the ease-in lasts before the target window applies.
+    const RAMP_WEEKS_MIN = 2, RAMP_WEEKS_MAX = 4;
+    function defaultRamp() { return { start: null, from: 12, weeks: 2 }; }
+    function defaultFast() { return { mode: 'off', start: '10:00', hours: 8, days: [0, 1, 2, 3, 4, 5, 6], ramp: defaultRamp() }; }
     function defaultProfile(name) { return { name: cleanText(name, 24) || 'Me', favorites: [], focus: [], family: [], log: {}, week: null, fast: defaultFast() }; }
     function defaultSettings() {
       // [v1.4.1] backup: last export date and an optional "remind me later" date (both YYYY-MM-DD or null).
@@ -161,6 +165,13 @@
         f.days = d;
       }
       if (f.mode !== 'off' && !f.days.length) f.mode = 'off'; // a schedule with no days is off
+      if (isObj(raw.ramp)) {
+        const r = f.ramp;
+        if (parseKey(raw.ramp.start)) r.start = raw.ramp.start;
+        const from = Number(raw.ramp.from), wk = Number(raw.ramp.weeks);
+        if (Number.isInteger(from) && from >= FAST_HOURS_MIN && from <= FAST_HOURS_MAX) r.from = from;
+        if (Number.isInteger(wk) && wk >= RAMP_WEEKS_MIN && wk <= RAMP_WEEKS_MAX) r.weeks = wk;
+      }
       return f;
     }
     /** v1.x single-user state → profile (kept for migration & legacy backups). */
@@ -488,6 +499,22 @@
      * overnight fast is 12–18 h. Meal times are spread across the window on a 15-min grid,
      * strictly increasing, dinner 45 min before the window closes.
      */
+    /**
+     * [v1.5.0] Ramp-up state for a date: { week (1-based), weeks, hours (planned window), target } or null when
+     * there is no ramp, it hasn't started, it is already finished, or `from` isn't wider than the target.
+     * Linear steps, one per calendar week since `ramp.start` (DST-safe via daysBetween).
+     */
+    function rampFor(fast, key) {
+      const r = fast && fast.ramp;
+      if (!r || !r.start) return null;
+      const target = Number.isInteger(fast.hours) ? Math.max(FAST_HOURS_MIN, Math.min(FAST_HOURS_MAX, fast.hours)) : 8;
+      if (!(r.from > target)) return null;
+      const days = daysBetween(r.start, key);
+      if (!(days >= 0)) return null;
+      const w = Math.floor(days / 7);
+      if (w >= r.weeks) return null;
+      return { week: w + 1, weeks: r.weeks, hours: r.from - Math.round((r.from - target) * w / r.weeks), target: target };
+    }
     function fastingFor(fast, key) {
       if (!fast || fast.mode === 'off' || !FAST_SPEC[fast.mode]) return null;
       const d = parseKey(key);
@@ -496,6 +523,8 @@
       let start = TIME_RE.test(fast.start) ? toMin(fast.start) : toMin(spec.def);
       start = Math.max(spec.min, Math.min(spec.max, start));
       let hours = Number.isInteger(fast.hours) ? Math.max(FAST_HOURS_MIN, Math.min(FAST_HOURS_MAX, fast.hours)) : 8;
+      const ramp = rampFor(fast, key); // [v1.5.0] the planned (wider) window during an ease-in
+      if (ramp) hours = ramp.hours;
       if (start + hours * 60 > LATEST_END) hours = Math.max(FAST_HOURS_MIN, Math.floor((LATEST_END - start) / 60));
       const end = Math.min(start + hours * 60, LATEST_END);
       const len = end - start;
@@ -512,7 +541,7 @@
       return {
         mode: fast.mode, occasions: occ.slice(), skipped: OCC_IDS.filter(function (o) { return occ.indexOf(o) === -1; }),
         times: times, start: toHHMM(start), end: toHHMM(end), startMin: start, endMin: end,
-        hours: len / 60, fastHours: 24 - len / 60
+        hours: len / 60, fastHours: 24 - len / 60, ramp: ramp
       };
     }
     /** Active occasions for a date (all five when not fasting). */
@@ -542,7 +571,7 @@
      * Build/complete a 5x5x5 day: >=5 distinct foods covering all 5 systems,
      * every occasion filled. Greedy weighted set cover — O(F·k), F≈170.
      * opts: { favorites, focus, rand, avoidCautions, existing:day,
-     *         penalize:Set (v1.4.1 — foods already planned this week, for variety) }
+     *         penalize:Set (v1.5.0 — foods already planned this week, for variety) }
      * Returns only the suggested additions.
      */
     function planDay(opts) {
@@ -837,7 +866,7 @@
       const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
       const label = opts.labels || {};
       const body = icsEscape(cleanText(opts.body || 'Log a 5x5x5 food in Eat2Beat.', 200));
-      const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Eat2Beat Sickness//5x5x5 v1.4.1//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+      const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Eat2Beat Sickness//5x5x5 v1.5.0//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
       // [v1.3.0] Fasting: normal-day events recur only on non-fasting weekdays, and fasting-day events
       // (shifted times, skipped meals dropped, plus a "window closes" alarm) only on fasting weekdays.
       const fast = opts.fast && opts.fast.mode !== 'off' && FAST_SPEC[opts.fast.mode] ? opts.fast : null;
@@ -866,7 +895,8 @@
       if (fast && fastDays.length) {
         event.days = fastDays;
         const day = firstOn(fastDays);
-        const sched = fastingFor(fast, day);
+        // [v1.5.0] A recurring calendar rule can't change weekly, so the file uses the target window (no ramp).
+        const sched = fastingFor(Object.assign({}, fast, { ramp: null }), day);
         sched.occasions.forEach(function (o) {
           const name = icsEscape(cleanText(label[o] || o, 60));
           event('eat2beat-fast-' + o, day, sched.times[o], '⏳ ' + name + ' — 5×5×5', name);
@@ -902,7 +932,7 @@
       MAX_TEMPLATES: MAX_TEMPLATES, MAX_TEMPLATE_FOODS: MAX_TEMPLATE_FOODS, MAX_EXTRA: MAX_EXTRA,
       VARIETY_TARGET: VARIETY_TARGET, LANGS: LANGS, TIME_RE: TIME_RE, DEFAULT_TIMES: DEFAULT_TIMES,
       FAST_MODES: FAST_MODES, FAST_SPEC: FAST_SPEC, FAST_HOURS_MIN: FAST_HOURS_MIN, FAST_HOURS_MAX: FAST_HOURS_MAX,
-      defaultFast: defaultFast, sanitizeFast: sanitizeFast, fastingFor: fastingFor, activeOccasions: activeOccasions,
+      defaultFast: defaultFast, defaultRamp: defaultRamp, rampFor: rampFor, RAMP_WEEKS_MIN: RAMP_WEEKS_MIN, RAMP_WEEKS_MAX: RAMP_WEEKS_MAX, sanitizeFast: sanitizeFast, fastingFor: fastingFor, activeOccasions: activeOccasions,
       needFor: needFor, fastStatus: fastStatus,
       FOOD_BY_ID: FOOD_BY_ID, ILL_BY_ID: ILL_BY_ID, RECIPE_BY_ID: RECIPE_BY_ID, OCC_IDS: OCC_IDS,
       keyOf: keyOf, parseKey: parseKey, addDays: addDays, todayKey: todayKey,

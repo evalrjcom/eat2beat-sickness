@@ -1,5 +1,19 @@
 # Changelog — Eat2Beat Sickness
 
+## v1.5.0 — 2026-12-07
+### Added
+- **Ramp-up plan** under *More → ⏳ Fasting schedule → Ease in gradually*: start with a wider eating window and tighten it one step per week to your target window.
+  - Choose the starting window (up to 12 h) and how long to ease in (2–4 weeks). Example, 12 h → 8 h over 2 weeks: week 1 is 12 h, week 2 is 10 h, then 8 h.
+  - Today's fasting card and the settings card show the current week, the window and the target; the status line and the meal times follow the ramp.
+  - In-app reminders follow the weekly window. The calendar file can't change weekly, so it uses your target window (the card says so).
+  - The 22:00 cap still applies, so a late first meal (delayed lunch) is trimmed in the widest weeks rather than overrunning.
+  - Steps are counted in calendar days from the day you switch it on (DST-safe). Streaks and daily requirements (`need`) are unchanged.
+- Spanish and Chinese strings.
+
+### Changed
+- `fast` gains `ramp = {start, from, weeks}` (validated; invalid values fall back to off). `fast.hours` now means the *target* window. New `rampFor(fast, key)`; `fastingFor()` returns `ramp` (or null). Older stores and backups load unchanged, with the ramp off.
+
+
 ## v1.4.1 — 2026-12-07
 ### Added
 - **Backup reminder.** Everything lives on one phone, so Today shows a **💾 Back up your data** card when there are at least 5 logged days and no backup in the last 28 days (or ever).

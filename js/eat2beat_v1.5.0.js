@@ -1,5 +1,5 @@
 /*!
- * eat2beat_v1.4.1.js — Eat2Beat Sickness UI (v1.4.1)
+ * eat2beat_v1.5.0.js — Eat2Beat Sickness UI (v1.5.0)
  * Vanilla JS, no dependencies. All DOM is built with createElement/textContent
  * (no innerHTML), so the strict CSP in index.html holds.
  *
@@ -13,11 +13,11 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.4.1';
+  const VERSION = '1.5.0';
   const STORE_KEY = 'e2b.v2';          // [v1.2.0] household store (schema 2)
   const LEGACY_KEY = 'e2b.state';      // v1.x single-user state, migrated on first run
-  const DATA_FILES = { foods: 'data/foods_v1.4.1.json', recipes: 'data/recipes_v1.4.1.json' };
-  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.4.1.json'; };
+  const DATA_FILES = { foods: 'data/foods_v1.5.0.json', recipes: 'data/recipes_v1.5.0.json' };
+  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.5.0.json'; };
   const OFF_API = 'https://world.openfoodfacts.org/api/v2/product/';
   const I18N = window.E2B_I18N;
   const t = I18N.t;
@@ -545,6 +545,7 @@
       h('div', { class: 'score-head' }, h('h3', null, '⏳ ' + t('fastDayTitle')),
         h('span', { class: 'badge' }, fast.start + '–' + fast.end)),
       line,
+      fast.ramp ? h('p', { class: 'small fasting-ramp' }, '📈 ' + rampText(fast)) : null, // [v1.5.0]
       h('p', { class: 'muted small' }, t('fastPreview', { start: fast.start, end: fast.end, fast: fmtHours(fast.fastHours) }) + ' · ' +
         t('fastSkips', { list: fast.skipped.map(occName).join(', ') })),
       windowStreakBlock(k));
@@ -633,6 +634,36 @@
     return new Date(2023, 0, 1 + d).toLocaleDateString(fmtLocale(), { weekday: 'short' });
   }
   function fastModeName(m) { return m === 'breakfast' ? t('fastBreakfast') : m === 'lunch' ? t('fastLunch') : t('fastOff'); }
+  // [v1.5.0] Ramp-up: widen the first weeks' window and tighten it step by step to the target window.
+  function rampText(fd) {
+    const r = fd && fd.ramp;
+    return r ? t('rampWeek', { w: r.week, weeks: r.weeks, hours: fmtHours(fd.hours), target: r.target }) : '';
+  }
+  function rampControls(f, commit) {
+    const r = f.ramp, on = !!r.start;
+    const roomy = f.hours < C.FAST_HOURS_MAX; // a 12 h target leaves nothing to ease into
+    const fromOpts = [];
+    for (let n = f.hours + 1; n <= C.FAST_HOURS_MAX; n++) fromOpts.push(h('option', { value: String(n), selected: Math.min(Math.max(r.from, f.hours + 1), C.FAST_HOURS_MAX) === n }, t('fastHoursN', { n: n })));
+    const weekOpts = [];
+    for (let n = C.RAMP_WEEKS_MIN; n <= C.RAMP_WEEKS_MAX; n++) weekOpts.push(h('option', { value: String(n), selected: r.weeks === n }, t('rampWeeksN', { n: n })));
+    const fd = on ? C.fastingFor(f, C.todayKey()) || C.fastingFor(Object.assign({}, f, { days: [0, 1, 2, 3, 4, 5, 6] }), C.todayKey()) : null;
+    return h('div', { class: 'field ramp' },
+      h('label', { class: 'check-row' },
+        h('input', { type: 'checkbox', id: 'ramp-on', checked: on, disabled: !roomy, onchange: function (e) {
+          if (e.target.checked) { r.start = C.todayKey(); r.from = Math.min(Math.max(r.from, f.hours + 1), C.FAST_HOURS_MAX); } else r.start = null;
+          commit();
+        } }), ' ', t('rampEase')),
+      !roomy ? h('p', { class: 'muted small' }, t('rampNone')) : null,
+      on && roomy ? [
+        h('div', { class: 'time-grid' },
+          h('label', { class: 'field' }, h('span', null, t('rampFrom')),
+            h('select', { class: 'select', id: 'ramp-from', onchange: function (e) { r.from = Number(e.target.value); commit(); } }, fromOpts)),
+          h('label', { class: 'field' }, h('span', null, t('rampLength')),
+            h('select', { class: 'select', id: 'ramp-weeks', onchange: function (e) { r.weeks = Number(e.target.value); commit(); } }, weekOpts))),
+        h('p', { class: 'small fasting-ramp' }, fd && fd.ramp ? '📈 ' + rampText(fd) : '✅ ' + t('rampDone', { target: f.hours })),
+        h('p', { class: 'muted small' }, t('rampCalNote'))
+      ] : null);
+  }
   function fastingCard() {
     const pr = P(), f = pr.fast;
     const commit = function () {
@@ -674,6 +705,7 @@
           h('label', { class: 'field' }, h('span', null, t('fastWindow')),
             h('select', { class: 'select', id: 'fast-hours', onchange: function (e) { f.hours = Number(e.target.value); commit(); } },
               [6, 7, 8, 9, 10, 11, 12].map(function (n) { return h('option', { value: String(n), selected: f.hours === n }, t('fastHoursN', { n: n })); })))),
+        rampControls(f, commit),
         h('div', { class: 'field' }, h('span', null, t('fastDays')),
           h('div', { class: 'chips' }, [1, 2, 3, 4, 5, 6, 0].map(function (d) {
             const sel = f.days.indexOf(d) !== -1;

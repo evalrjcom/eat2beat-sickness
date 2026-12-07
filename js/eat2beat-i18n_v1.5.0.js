@@ -1,7 +1,7 @@
 /*!
- * eat2beat-i18n_v1.4.1.js — Eat2Beat Sickness UI strings (v1.4.1)
+ * eat2beat-i18n_v1.5.0.js — Eat2Beat Sickness UI strings (v1.5.0)
  * [v1.2.0] New. English is built in; Spanish/Chinese UI strings and food/illness
- * translations live in data/i18n_<lang>_v1.4.1.json and are fetched on demand.
+ * translations live in data/i18n_<lang>_v1.5.0.json and are fetched on demand.
  * Lookup order: active locale → English → the key itself (never throws).
  * {name} placeholders are filled from a vars object; values are inserted as
  * text by the UI (textContent), so translations cannot inject markup.
@@ -161,6 +161,15 @@
     backupLater: 'Remind me in {n} days',
     backupLast: 'Last backup: {date}',
     backupNever: 'No backup yet',
+    // [v1.5.0] Ramp-up
+    rampEase: 'Ease in gradually',
+    rampFrom: 'Start with a window of',
+    rampLength: 'Ease in over',
+    rampWeeksN: '{n} weeks',
+    rampWeek: 'Ramp-up week {w} of {weeks}: {hours} h window, heading to {target} h',
+    rampDone: 'Ramp-up finished: you are at your {target} h target window.',
+    rampNone: 'Your target window is already the widest, so there is nothing to ease into.',
+    rampCalNote: 'The calendar file uses your target window; in-app reminders follow the weekly ramp.',
     durHM: '{h} h {m} min',
     durM: '{m} min',
     version: 'Version'
