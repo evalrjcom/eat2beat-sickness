@@ -1,4 +1,4 @@
-/* eat2beat_v1.3.1.css — Eat2Beat Sickness styles (v1.3.1). Mobile-first, light/dark, print. */
+/* eat2beat_v1.4.0.css — Eat2Beat Sickness styles (v1.4.0). Mobile-first, light/dark, print. */
 :root {
   --bg: #f5f7f4; --card: #ffffff; --ink: #18221c; --muted: #5d6b63; --line: #e2e8e3;
   --brand: #1f7a4d; --brand-ink: #ffffff; --brand-soft: #e3f3ea;
@@ -337,3 +337,11 @@ body:has(dialog[open]) { overflow: hidden; }
 .badge.fast-badge { margin-left: .5rem; font-size: .7rem; font-weight: 500; vertical-align: middle; }
 .fast-preview { background: var(--surface-2, rgba(127,127,127,.08)); border-radius: 10px; padding: .5rem .75rem; margin: .5rem 0; }
 .fast-preview ul { margin: .25rem 0; }
+
+/* [v1.4.0] Window streak, water & tea, weekly summary */
+.window-streak { margin-top: .5rem; display: flex; flex-direction: column; gap: .35rem; align-items: flex-start; }
+.window-streak p { margin: 0; }
+.fluid-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .5rem; }
+.stepper { display: flex; align-items: center; gap: .6rem; }
+.stepper strong { min-width: 1.5rem; text-align: center; }
+.card.summary p { margin: .35rem 0; }

@@ -1,5 +1,5 @@
 /*!
- * eat2beat_v1.3.1.js — Eat2Beat Sickness UI (v1.3.1)
+ * eat2beat_v1.4.0.js — Eat2Beat Sickness UI (v1.4.0)
  * Vanilla JS, no dependencies. All DOM is built with createElement/textContent
  * (no innerHTML), so the strict CSP in index.html holds.
  *
@@ -13,11 +13,11 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.3.1';
+  const VERSION = '1.4.0';
   const STORE_KEY = 'e2b.v2';          // [v1.2.0] household store (schema 2)
   const LEGACY_KEY = 'e2b.state';      // v1.x single-user state, migrated on first run
-  const DATA_FILES = { foods: 'data/foods_v1.3.1.json', recipes: 'data/recipes_v1.3.1.json' };
-  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.3.1.json'; };
+  const DATA_FILES = { foods: 'data/foods_v1.4.0.json', recipes: 'data/recipes_v1.4.0.json' };
+  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.4.0.json'; };
   const OFF_API = 'https://world.openfoodfacts.org/api/v2/product/';
   const I18N = window.E2B_I18N;
   const t = I18N.t;
@@ -139,7 +139,7 @@
     if (n < 5) day.need = n; else delete day.need;
   }
   function addFood(k, occ, id, quiet) {
-    const had = !!dayOf(k);
+    const had = C.scoreDay(dayOf(k)).foods > 0; // [v1.4.0] a water-only day has no rule yet
     const day = dayOf(k, true);
     // [v1.3.1] Stamp only brand-new days. Re-stamping on every add let an edit to a past day silently
     // swap its rule (3 meals → 5) and break a streak after the schedule had been turned off.
@@ -153,7 +153,11 @@
     if (!day) return;
     const i = day[occ].indexOf(id);
     if (i !== -1) day[occ].splice(i, 1);
-    if (C.scoreDay(day).foods === 0) delete P().log[k];
+    if (C.scoreDay(day).foods === 0) {
+      // [v1.4.0] No food left: drop the food-only flags, and the day itself unless water/tea remain.
+      delete day.out; delete day.need;
+      if (!(day.water > 0 || day.tea > 0)) delete P().log[k];
+    }
     save();
   }
   function toggleIn(arr, v) { const i = arr.indexOf(v); if (i === -1) arr.push(v); else arr.splice(i, 1); }
@@ -525,7 +529,7 @@
   }
   function fmtHours(x) { return (Math.round(x * 4) / 4).toLocaleString(fmtLocale()); }
   /** Today's window card. The status line re-computes every 30 s while it stays on screen. */
-  function fastingStatusCard(fast, st) {
+  function fastingStatusCard(fast, st, k) {
     // [v1.3.1] role=timer is not a live region, so a screen reader isn't interrupted every 30 s.
     const line = h('p', { class: 'fast-line', role: 'timer' }, fastLine(fast, st));
     clearInterval(fastTicker);
@@ -540,7 +544,79 @@
         h('span', { class: 'badge' }, fast.start + '–' + fast.end)),
       line,
       h('p', { class: 'muted small' }, t('fastPreview', { start: fast.start, end: fast.end, fast: fmtHours(fast.fastHours) }) + ' · ' +
-        t('fastSkips', { list: fast.skipped.map(occName).join(', ') })));
+        t('fastSkips', { list: fast.skipped.map(occName).join(', ') })),
+      windowStreakBlock(k));
+  }
+  // [v1.4.0] Window streak (consecutive fasting days kept) + a one-tap "ate outside my window" mark.
+  function windowStreakBlock(k) {
+    const pr = P(), cur = C.fastStatus(pr.fast);
+    const a = C.fastAdherence(pr.fast, pr.log, C.todayKey(), !cur || cur.state !== 'after');
+    const day = dayOf(k);
+    const hasFood = !!day && C.scoreDay(day).foods > 0;
+    return h('div', { class: 'window-streak' },
+      h('p', { class: 'small' }, '🔥 ' + t('windowStreak', { n: a.streak }) + (a.scheduled7 ? ' · ' + t('windowKeptWeek', { k: a.kept7, s: a.scheduled7 }) : '')),
+      hasFood ? h('button', { class: 'btn small' + (day.out ? ' danger' : ''), type: 'button', 'aria-pressed': String(!!day.out), onclick: function () {
+        if (day.out) delete day.out; else day.out = 1;
+        save(); render();
+      } }, day.out ? t('windowMarkKept') : t('windowMarkOut')) : null,
+      h('p', { class: 'muted small' }, t('windowKeptNote')));
+  }
+  // [v1.4.0] Water & unsweetened tea counters for the viewed day.
+  function setFluid(k, field, delta) {
+    const day = dayOf(k, true);
+    const v = Math.max(0, Math.min(C.MAX_FLUID, (day[field] || 0) + delta));
+    if (v) day[field] = v; else delete day[field];
+    if (C.scoreDay(day).foods === 0 && !(day.water > 0 || day.tea > 0)) delete P().log[k];
+    save(); render();
+  }
+  function fluidRow(k, field, label, value, goal) {
+    return h('div', { class: 'fluid-row' },
+      h('span', { class: 'fluid-label' }, label, goal ? h('small', { class: 'muted' }, ' ' + value + '/' + goal) : h('small', { class: 'muted' }, ' ' + value)),
+      h('div', { class: 'stepper' },
+        h('button', { class: 'btn small', type: 'button', disabled: value <= 0, 'aria-label': t('fluidRemove', { what: label }), onclick: function () { setFluid(k, field, -1); } }, '−'),
+        h('strong', { 'aria-live': 'polite' }, String(value)),
+        h('button', { class: 'btn small primary', type: 'button', disabled: value >= C.MAX_FLUID, 'aria-label': t('fluidAdd', { what: label }), onclick: function () { setFluid(k, field, 1); } }, '+')));
+  }
+  function fluidCard(k, fasting) {
+    const d = dayOf(k) || {};
+    const water = d.water || 0, tea = d.tea || 0;
+    return h('section', { class: 'card fluids' },
+      h('h3', null, '💧 ' + t('fluidsTitle')),
+      bar(water, C.WATER_GOAL, 'var(--R, #4a90d9)', t('waterLabel')),
+      fluidRow(k, 'water', t('waterLabel'), water, C.WATER_GOAL),
+      fluidRow(k, 'tea', t('teaLabel'), tea, 0),
+      fasting ? h('p', { class: 'muted small' }, t('fluidFastNote')) : null);
+  }
+  // [v1.4.0] Weekly summary (7 days ending today). Shown on Today on Sundays and always under More.
+  function weeklySummaryCard() {
+    const pr = P(), tk = C.todayKey(), cur = C.fastStatus(pr.fast);
+    const s = C.weeklySummary(pr.log, pr.fast, pr.favorites, tk, !cur || cur.state !== 'after');
+    const head = h('div', { class: 'score-head' }, h('h2', null, '📊 ' + t('weeklySummary')),
+      h('span', { class: 'badge' }, prettyDate(s.from) + ' – ' + prettyDate(s.to)));
+    if (!s.logged && !s.fluids.days) return h('section', { class: 'card summary' }, head, h('p', { class: 'muted small' }, t('wsEmpty')));
+    const rows = [
+      h('p', null, '✅ ' + t('wsComplete', { n: s.complete })),
+      h('p', null, '🛡️ ' + t('wsAvgSys', { n: s.avgSystems.toFixed(1) })),
+      h('p', null, '🌈 ' + t('varietyLine', { plants: s.variety.plants, foods: s.variety.foods, target: s.variety.target })),
+      bar(s.variety.plants, s.variety.target, 'var(--M)', t('weeklyVariety'))
+    ];
+    if (s.fast.scheduled7) rows.push(h('p', null, '⏳ ' + t('wsFast', { k: s.fast.kept7, s: s.fast.scheduled7 }) + ' · 🔥 ' + t('windowStreak', { n: s.fast.streak })));
+    if (s.fluids.days) rows.push(h('p', null, '💧 ' + t('wsFluids', { w: s.fluids.avgWater.toFixed(1), t: s.fluids.avgTea.toFixed(1) })));
+    if (!s.weakest && s.logged) rows.push(h('p', null, '🎉 ' + t('wsAllCovered')));
+    if (s.weakest) {
+      rows.push(h('p', null, '🎯 ' + t('wsWeakest', { name: D.SYSTEMS[s.weakest].name, n: s.perSystem[s.weakest] })));
+      if (s.suggest.length) rows.push(h('p', { class: 'muted small' }, t('wsTry') + ' ' + s.suggest.map(foodName).join(', ')),
+        h('button', { class: 'btn small', type: 'button', onclick: function () {
+          const g = S.shared.grocery, have = new Set(g.extra.map(function (x) { return x.text.toLowerCase(); }));
+          let n = 0;
+          s.suggest.forEach(function (id) {
+            const nm = foodName(id);
+            if (g.extra.length < 100 && !have.has(nm.toLowerCase())) { g.extra.push({ id: rid('x'), text: nm, done: false }); n++; }
+          });
+          save(); toast(t('wsAdded', { n: n }));
+        } }, '🛒 ' + t('wsAddGrocery')));
+    }
+    return h('section', { class: 'card summary' }, head, rows);
   }
   function weekdayName(d) {
     // 2023-01-01 was a Sunday; d is a JS getDay() index.
@@ -669,7 +745,7 @@
         })));
     }
 
-    const fastCard = fast ? fastingStatusCard(fast, fstat) : null;
+    const fastCard = fast ? fastingStatusCard(fast, fstat, k) : null;
 
     let planCard = null;
     if (ui.pendingPlan && ui.pendingPlan.key === k) {
@@ -712,10 +788,12 @@
         })) : h('p', { class: 'muted small' }, t('nothingLogged')));
     });
 
-    return h('div', { class: 'view' }, nav, fastCard, score, nudge,
+    const fluids = fluidCard(k, !!fast);
+    const sunday = k === tk && new Date().getDay() === 0 ? weeklySummaryCard() : null; // [v1.4.0]
+    return h('div', { class: 'view' }, nav, fastCard, sunday, score, nudge,
       planCard || (sc.complete ? null : h('button', { class: 'btn block plan-btn', type: 'button', onclick: function () { makePlan(k); } },
         '✨ ' + (sc.foods ? t('finishDay') : t('planDay')))),
-      meals, varietyCard,
+      meals, fluids, varietyCard,
       h('p', { class: 'muted small center' }, t('goalLine')));
   }
 
@@ -1009,7 +1087,7 @@
   // ---------------- Views: More ----------------
   function viewMore() {
     return h('div', { class: 'view' },
-      householdCard(), fastingCard(), insightsCard(), reportCard(), remindersCard(), languageCard(),
+      householdCard(), fastingCard(), weeklySummaryCard(), insightsCard(), reportCard(), remindersCard(), languageCard(),
       installCard(), dataCard(), aboutCard());
   }
   function householdCard() {
@@ -1105,6 +1183,7 @@
     const pr = P();
     const to = C.todayKey(), from = C.addDays(to, -(days - 1));
     const st = C.rangeStats(pr.log, from, to);
+    const fl = C.fluidStats(pr.log, from, to); // [v1.4.0]
     const pct = function (n) { return st.logged ? Math.round(n / st.logged * 100) + '%' : '—'; };
     const row = function (a, b) { return h('tr', null, h('th', null, a), h('td', null, b)); };
     return h('article', { class: 'report' },
@@ -1116,12 +1195,15 @@
         row(t('daysLogged'), st.logged + ' / ' + st.days),
         row(t('completeDays'), String(st.complete)),
         row(t('avgSystems'), st.avgSystems.toFixed(1) + ' / 5'),
-        row(t('distinctFoods'), String(st.distinctFoods)))),
+        row(t('distinctFoods'), String(st.distinctFoods)),
+        fl.days ? row(t('avgWater'), fl.avgWater.toFixed(1) + ' · ' + t('teaLabel') + ' ' + fl.avgTea.toFixed(1)) : null)),
       h('h2', null, t('coverageBySystem')),
       h('table', null, h('tbody', null, D.SYSTEM_ORDER.map(function (s) { return row(D.SYSTEMS[s].name, pct(st.perSystem[s]) + ' ' + t('ofLoggedDays')); }))),
       pr.fast.mode !== 'off' ? [h('h2', null, t('fasting')), h('p', null, t('fastReportLine', {
         mode: fastModeName(pr.fast.mode), start: (C.fastingFor(pr.fast, nextFastKey(pr.fast)) || {}).start || pr.fast.start,
-        end: (C.fastingFor(pr.fast, nextFastKey(pr.fast)) || {}).end || '', days: pr.fast.days.length === 7 ? t('everyDay') : [1, 2, 3, 4, 5, 6, 0].filter(function (d) { return pr.fast.days.indexOf(d) !== -1; }).map(weekdayName).join(', ') }))] : null,
+        end: (C.fastingFor(pr.fast, nextFastKey(pr.fast)) || {}).end || '', days: pr.fast.days.length === 7 ? t('everyDay') : [1, 2, 3, 4, 5, 6, 0].filter(function (d) { return pr.fast.days.indexOf(d) !== -1; }).map(weekdayName).join(', ') })),
+        (function () { const cur = C.fastStatus(pr.fast), a = C.fastAdherence(pr.fast, pr.log, to, !cur || cur.state !== 'after'); // [v1.4.0]
+          return a.scheduled7 ? h('p', null, t('reportKept', { k: a.kept7, s: a.scheduled7 }) + ' ' + t('windowStreak', { n: a.streak })) : null; })()] : null,
       pr.family.length || pr.focus.length ? [h('h2', null, t('healthFocus')),
         pr.family.length ? h('p', null, t('familyHistory') + ': ' + pr.family.map(function (id) { return C.ILL_BY_ID.get(id).name; }).join(', ')) : null,
         pr.focus.length ? h('p', null, t('focusAreas') + ': ' + pr.focus.map(function (id) { return C.ILL_BY_ID.get(id).name; }).join(', ')) : null] : null,

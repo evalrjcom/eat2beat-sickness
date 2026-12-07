@@ -1,5 +1,5 @@
 /*!
- * eat2beat-core_v1.3.1.js — Eat2Beat Sickness pure logic (v1.3.1)
+ * eat2beat-core_v1.4.0.js — Eat2Beat Sickness pure logic (v1.4.0)
  * No DOM access. [v1.2.0] Now a factory: E2B_CORE_FACTORY(D) is called once the
  * dataset has been built from the on-demand JSON files, and by the Node tests.
  *
@@ -16,6 +16,7 @@
     if (!D || !Array.isArray(D.FOODS)) throw new Error('eat2beat-core: dataset missing');
 
     const SCHEMA = 2;
+    const MAX_FLUID = 30, WATER_GOAL = 8, FAST_LOOKBACK = 400; // [v1.4.0]
     const MAX_DAYS = 730;          // retain two years of logs per profile
     const MAX_PER_OCCASION = 25;   // hard cap per meal (guards imports/bloat)
     const MAX_PROFILES = 8;
@@ -105,7 +106,15 @@
       });
       // [v1.3.0] `need`: eating occasions required on that day (3–4 on a fasting day; absent = 5).
       if (any && Number.isInteger(day.need) && day.need >= 3 && day.need < 5) clean.need = day.need;
-      return any ? clean : null;
+      // [v1.4.0] `out` = 1: user marked "ate outside my fasting window" (only meaningful with food).
+      if (any && day.out === 1) clean.out = 1;
+      // [v1.4.0] Water / unsweetened-tea counters (whole cups, 0–MAX_FLUID). A day may hold only these.
+      let fluid = false;
+      ['water', 'tea'].forEach(function (f) {
+        const n = day[f];
+        if (Number.isInteger(n) && n > 0) { clean[f] = Math.min(n, MAX_FLUID); fluid = true; }
+      });
+      return any || fluid ? clean : null;
     }
     function sanitizeLog(log) {
       const out = {};
@@ -277,6 +286,66 @@
       return best;
     }
 
+    // ---------- [v1.4.0] Fasting adherence, fluids, weekly summary ----------
+    /** A scheduled fasting day counts as "window kept" when food was logged and it isn't marked `out`. */
+    function windowKept(day) { return scoreDay(day).foods > 0 && !(day && day.out === 1); }
+    /**
+     * Consecutive scheduled fasting days kept, newest first, skipping non-fasting days (they neither
+     * add nor break it). `todayOpen` = today's window hasn't closed yet, so today can't break it.
+     * Uses the *current* schedule to decide which past days count — noted in the docs.
+     * Returns { streak, scheduled7, kept7 } over the 7 days ending at tKey.
+     */
+    function fastAdherence(fast, log, tKey, todayOpen) {
+      const r = { streak: 0, scheduled7: 0, kept7: 0 };
+      if (!fast || fast.mode === 'off') return r;
+      let broke = false;
+      for (let i = 0; i < FAST_LOOKBACK; i++) {
+        const k = addDays(tKey, -i);
+        if (!k || !fastingFor(fast, k)) { if (!k || (broke && i >= 7)) break; continue; }
+        if (i === 0 && todayOpen) continue; // still in progress
+        const ok = windowKept(log[k]);
+        if (i < 7) { r.scheduled7++; if (ok) r.kept7++; }
+        if (!broke) { if (ok) r.streak++; else broke = true; }
+        if (broke && i >= 7) break;
+      }
+      return r;
+    }
+    /** Water/tea averages over the days (in range) where either was logged. */
+    function fluidStats(log, fromKey, toKey) {
+      let days = 0, water = 0, tea = 0, n = 0;
+      for (let k = fromKey; k && k <= toKey && n++ <= MAX_DAYS; k = addDays(k, 1)) {
+        const d = log[k];
+        if (!d || !(d.water > 0 || d.tea > 0)) continue;
+        days++; water += d.water || 0; tea += d.tea || 0;
+      }
+      return { days: days, avgWater: days ? water / days : 0, avgTea: days ? tea / days : 0 };
+    }
+    /**
+     * Seven-day summary ending at endKey: variety, system coverage, weakest system with foods to
+     * fix it (favorites first, never alcohol or foods already eaten this week), window adherence, fluids.
+     */
+    function weeklySummary(log, fast, favorites, endKey, todayOpen) {
+      const from = addDays(endKey, -6);
+      const st = rangeStats(log, from, endKey);
+      let weakest = null;
+      if (st.logged) D.SYSTEM_ORDER.forEach(function (s) { if (weakest === null || st.perSystem[s] < st.perSystem[weakest]) weakest = s; });
+      // Nothing is "weakest" when every system was covered on every logged day.
+      if (weakest !== null && st.perSystem[weakest] >= st.logged) weakest = null;
+      const eaten = new Set();
+      for (let k = from; k <= endKey; k = addDays(k, 1)) scoreDay(log[k]).foodSet.forEach(function (id) { eaten.add(id); });
+      const fav = new Set(favorites || []);
+      const suggest = weakest === null ? [] : D.FOODS.filter(function (f) {
+        return f.sys.indexOf(weakest) !== -1 && !eaten.has(f.id) && f.cautions.indexOf('alcohol') === -1;
+      }).sort(function (a, b) {
+        return (fav.has(b.id) ? 1 : 0) - (fav.has(a.id) ? 1 : 0) || b.sys.length - a.sys.length || a.name.localeCompare(b.name);
+      }).slice(0, 4).map(function (f) { return f.id; });
+      const fa = fastAdherence(fast, log, endKey, todayOpen);
+      return {
+        from: from, to: endKey, logged: st.logged, complete: st.complete, avgSystems: st.avgSystems, perSystem: st.perSystem,
+        variety: weeklyVariety(log, endKey), weakest: weakest, suggest: suggest, fast: fa, fluids: fluidStats(log, from, endKey)
+      };
+    }
+
     // ---------- Variety, recents, nudges ----------
     /** Rolling 7 days ending at tKey: distinct foods and distinct plant foods. */
     function weeklyVariety(log, tKey) {
@@ -414,7 +483,7 @@
      * Build/complete a 5x5x5 day: >=5 distinct foods covering all 5 systems,
      * every occasion filled. Greedy weighted set cover — O(F·k), F≈170.
      * opts: { favorites, focus, rand, avoidCautions, existing:day,
-     *         penalize:Set (v1.3.1 — foods already planned this week, for variety) }
+     *         penalize:Set (v1.4.0 — foods already planned this week, for variety) }
      * Returns only the suggested additions.
      */
     function planDay(opts) {
@@ -709,7 +778,7 @@
       const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
       const label = opts.labels || {};
       const body = icsEscape(cleanText(opts.body || 'Log a 5x5x5 food in Eat2Beat.', 200));
-      const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Eat2Beat Sickness//5x5x5 v1.3.1//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+      const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Eat2Beat Sickness//5x5x5 v1.4.0//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
       // [v1.3.0] Fasting: normal-day events recur only on non-fasting weekdays, and fasting-day events
       // (shifted times, skipped meals dropped, plus a "window closes" alarm) only on fasting weekdays.
       const fast = opts.fast && opts.fast.mode !== 'off' && FAST_SPEC[opts.fast.mode] ? opts.fast : null;
@@ -786,6 +855,7 @@
       fitsFor: fitsFor, planDay: planDay, planWeek: planWeek, weekFoodIds: weekFoodIds,
       groceryGroups: groceryGroups, recipeSystems: recipeSystems, matchRecipes: matchRecipes,
       monthGrid: monthGrid, rangeStats: rangeStats, riskSummary: riskSummary,
+      windowKept: windowKept, fastAdherence: fastAdherence, fluidStats: fluidStats, weeklySummary: weeklySummary, MAX_FLUID: MAX_FLUID, WATER_GOAL: WATER_GOAL,
       matchIngredients: matchIngredients, validBarcode: validBarcode, buildICS: buildICS,
       illnessesForFood: illnessesForFood, foodsForIllness: foodsForIllness
     });
