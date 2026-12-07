@@ -1,5 +1,5 @@
 /*!
- * eat2beat-core_v1.4.0.js — Eat2Beat Sickness pure logic (v1.4.0)
+ * eat2beat-core_v1.4.1.js — Eat2Beat Sickness pure logic (v1.4.1)
  * No DOM access. [v1.2.0] Now a factory: E2B_CORE_FACTORY(D) is called once the
  * dataset has been built from the on-demand JSON files, and by the Node tests.
  *
@@ -75,7 +75,8 @@
     function defaultFast() { return { mode: 'off', start: '10:00', hours: 8, days: [0, 1, 2, 3, 4, 5, 6] }; }
     function defaultProfile(name) { return { name: cleanText(name, 24) || 'Me', favorites: [], focus: [], family: [], log: {}, week: null, fast: defaultFast() }; }
     function defaultSettings() {
-      return { lang: 'en', nudgeHour: 15, reminders: { enabled: false, times: Object.assign({}, DEFAULT_TIMES) } };
+      // [v1.4.1] backup: last export date and an optional "remind me later" date (both YYYY-MM-DD or null).
+      return { lang: 'en', nudgeHour: 15, reminders: { enabled: false, times: Object.assign({}, DEFAULT_TIMES) }, backup: { last: null, snooze: null } };
     }
     function defaultStore() {
       return {
@@ -176,6 +177,7 @@
           if (TIME_RE.test(raw.reminders.times[o])) s.reminders.times[o] = raw.reminders.times[o];
         });
       }
+      if (isObj(raw.backup)) ['last', 'snooze'].forEach(function (f) { if (parseKey(raw.backup[f])) s.backup[f] = raw.backup[f]; });
       return s;
     }
     function sanitizeShared(raw) {
@@ -262,21 +264,54 @@
       r.complete = r.foods >= 5 && r.systemCount === 5 && r.occasions >= r.need;
       return r;
     }
+    // [v1.4.1] Allocation-free predicates for hot loops (streaks run over up to 730 days on every render).
+    // System bit per food, built once; `isComplete` must agree with scoreDay(day).complete (fuzz-tested).
+    const SYS_BIT = {}; D.SYSTEM_ORDER.forEach(function (s, i) { SYS_BIT[s] = 1 << i; });
+    const FOOD_MASK = new Map(D.FOODS.map(function (f) { return [f.id, f.sys.reduce(function (m, s) { return m | SYS_BIT[s]; }, 0)]; }));
+    const ALL_SYS = (1 << D.SYSTEM_ORDER.length) - 1;
+    function hasFood(day) {
+      if (!day) return false;
+      for (let i = 0; i < OCC_IDS.length; i++) {
+        const list = day[OCC_IDS[i]];
+        if (list) for (let j = 0; j < list.length; j++) if (FOOD_BY_ID.has(list[j])) return true;
+      }
+      return false;
+    }
+    function isComplete(day) {
+      if (!day) return false;
+      const ids = []; let mask = 0, occ = 0;
+      for (let i = 0; i < OCC_IDS.length; i++) {
+        const list = day[OCC_IDS[i]];
+        if (!list || !list.length) continue;
+        occ++;
+        for (let j = 0; j < list.length; j++) {
+          const m = FOOD_MASK.get(list[j]);
+          if (m === undefined) continue;
+          if (ids.indexOf(list[j]) === -1) ids.push(list[j]);
+          mask |= m;
+        }
+      }
+      const need = Number.isInteger(day.need) && day.need >= 3 && day.need < 5 ? day.need : 5;
+      return ids.length >= 5 && mask === ALL_SYS && occ >= need;
+    }
     function missingSystems(day) {
       const have = scoreDay(day).systems;
       return D.SYSTEM_ORDER.filter(function (s) { return !have.has(s); });
     }
     /** Consecutive complete days ending today (or yesterday if today isn't done yet). */
     function streak(log, tKey) {
+      const d = parseKey(tKey);
+      if (!d) return 0;
+      // [v1.4.1] One Date cursor instead of parse→format per step, and the allocation-free isComplete.
       let k = tKey;
-      if (!scoreDay(log[k]).complete) k = addDays(k, -1);
+      if (!isComplete(log[k])) { d.setDate(d.getDate() - 1); k = keyOf(d); }
       let n = 0;
-      while (k && n <= MAX_DAYS && scoreDay(log[k]).complete) { n++; k = addDays(k, -1); }
+      while (n <= MAX_DAYS && isComplete(log[k])) { n++; d.setDate(d.getDate() - 1); k = keyOf(d); }
       return n;
     }
     /** Longest run of complete days anywhere in the log. O(days). */
     function bestStreak(log) {
-      const keys = Object.keys(log).filter(function (k) { return scoreDay(log[k]).complete; }).sort();
+      const keys = Object.keys(log).filter(function (k) { return isComplete(log[k]); }).sort(); // [v1.4.1]
       let best = 0, run = 0, prev = null;
       keys.forEach(function (k) {
         run = prev && addDays(prev, 1) === k ? run + 1 : 1;
@@ -288,7 +323,7 @@
 
     // ---------- [v1.4.0] Fasting adherence, fluids, weekly summary ----------
     /** A scheduled fasting day counts as "window kept" when food was logged and it isn't marked `out`. */
-    function windowKept(day) { return scoreDay(day).foods > 0 && !(day && day.out === 1); }
+    function windowKept(day) { return hasFood(day) && !(day && day.out === 1); } // [v1.4.1] no Set allocation
     /**
      * Consecutive scheduled fasting days kept, newest first, skipping non-fasting days (they neither
      * add nor break it). `todayOpen` = today's window hasn't closed yet, so today can't break it.
@@ -299,9 +334,14 @@
       const r = { streak: 0, scheduled7: 0, kept7: 0 };
       if (!fast || fast.mode === 'off') return r;
       let broke = false;
-      for (let i = 0; i < FAST_LOOKBACK; i++) {
-        const k = addDays(tKey, -i);
-        if (!k || !fastingFor(fast, k)) { if (!k || (broke && i >= 7)) break; continue; }
+      // [v1.4.1] Walk a single Date cursor and test the weekday directly (fastingFor re-parsed the key twice
+      // per step: ~800 date parses per render for a long streak).
+      if (!FAST_SPEC[fast.mode] || !Array.isArray(fast.days)) return r;
+      const cur = parseKey(tKey);
+      if (!cur) return r;
+      for (let i = 0; i < FAST_LOOKBACK; i++, cur.setDate(cur.getDate() - 1)) {
+        if (fast.days.indexOf(cur.getDay()) === -1) { if (broke && i >= 7) break; continue; }
+        const k = keyOf(cur);
         if (i === 0 && todayOpen) continue; // still in progress
         const ok = windowKept(log[k]);
         if (i < 7) { r.scheduled7++; if (ok) r.kept7++; }
@@ -344,6 +384,25 @@
         from: from, to: endKey, logged: st.logged, complete: st.complete, avgSystems: st.avgSystems, perSystem: st.perSystem,
         variety: weeklyVariety(log, endKey), weakest: weakest, suggest: suggest, fast: fa, fluids: fluidStats(log, from, endKey)
       };
+    }
+
+    // ---------- [v1.4.1] Backup reminder ----------
+    const BACKUP_EVERY_DAYS = 28, BACKUP_SNOOZE_DAYS = 14, BACKUP_MIN_DAYS = 5;
+    function daysBetween(a, b) {
+      const x = parseKey(a), y = parseKey(b);
+      if (!x || !y) return NaN;
+      return Math.round((Date.UTC(y.getFullYear(), y.getMonth(), y.getDate()) - Date.UTC(x.getFullYear(), x.getMonth(), x.getDate())) / 864e5);
+    }
+    /** True when there is something worth saving (≥5 logged days anywhere) and no backup in the last 28 days. */
+    function backupDue(store, tKey) {
+      const b = store.settings.backup;
+      let days = 0;
+      store.order.forEach(function (id) { days += Object.keys(store.profiles[id].log).length; });
+      if (days < BACKUP_MIN_DAYS) return false;
+      if (b.snooze && daysBetween(tKey, b.snooze) > 0) return false;          // snoozed until a future date
+      if (!b.last) return true;
+      const since = daysBetween(b.last, tKey);
+      return since >= BACKUP_EVERY_DAYS;                                       // a future `last` (clock change) is never due
     }
 
     // ---------- Variety, recents, nudges ----------
@@ -483,7 +542,7 @@
      * Build/complete a 5x5x5 day: >=5 distinct foods covering all 5 systems,
      * every occasion filled. Greedy weighted set cover — O(F·k), F≈170.
      * opts: { favorites, focus, rand, avoidCautions, existing:day,
-     *         penalize:Set (v1.4.0 — foods already planned this week, for variety) }
+     *         penalize:Set (v1.4.1 — foods already planned this week, for variety) }
      * Returns only the suggested additions.
      */
     function planDay(opts) {
@@ -778,7 +837,7 @@
       const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
       const label = opts.labels || {};
       const body = icsEscape(cleanText(opts.body || 'Log a 5x5x5 food in Eat2Beat.', 200));
-      const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Eat2Beat Sickness//5x5x5 v1.4.0//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+      const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Eat2Beat Sickness//5x5x5 v1.4.1//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
       // [v1.3.0] Fasting: normal-day events recur only on non-fasting weekdays, and fasting-day events
       // (shifted times, skipped meals dropped, plus a "window closes" alarm) only on fasting weekdays.
       const fast = opts.fast && opts.fast.mode !== 'off' && FAST_SPEC[opts.fast.mode] ? opts.fast : null;
@@ -855,7 +914,8 @@
       fitsFor: fitsFor, planDay: planDay, planWeek: planWeek, weekFoodIds: weekFoodIds,
       groceryGroups: groceryGroups, recipeSystems: recipeSystems, matchRecipes: matchRecipes,
       monthGrid: monthGrid, rangeStats: rangeStats, riskSummary: riskSummary,
-      windowKept: windowKept, fastAdherence: fastAdherence, fluidStats: fluidStats, weeklySummary: weeklySummary, MAX_FLUID: MAX_FLUID, WATER_GOAL: WATER_GOAL,
+      backupDue: backupDue, daysBetween: daysBetween, BACKUP_SNOOZE_DAYS: BACKUP_SNOOZE_DAYS, BACKUP_EVERY_DAYS: BACKUP_EVERY_DAYS,
+      hasFood: hasFood, isComplete: isComplete, windowKept: windowKept, fastAdherence: fastAdherence, fluidStats: fluidStats, weeklySummary: weeklySummary, MAX_FLUID: MAX_FLUID, WATER_GOAL: WATER_GOAL,
       matchIngredients: matchIngredients, validBarcode: validBarcode, buildICS: buildICS,
       illnessesForFood: illnessesForFood, foodsForIllness: foodsForIllness
     });

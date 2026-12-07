@@ -1,5 +1,5 @@
-// validate_v1.4.0.mjs — Eat2Beat Sickness v1.4.0 test suite.
-// Run: node tests/validate_v1.4.0.mjs   (Node 18+, no dependencies)
+// validate_v1.4.1.mjs — Eat2Beat Sickness v1.4.1 test suite.
+// Run: node tests/validate_v1.4.1.mjs   (Node 18+, no dependencies)
 // [v1.2.0] Loads the data/core factories with the on-demand JSON files, and covers
 // the new features: store migration, variety, nudges, week plans, grocery, recipes,
 // insights, risk summaries, label matching, calendar export and i18n coverage.
@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
-const VERSION = '1.4.0';
+const VERSION = '1.4.1';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => readFileSync(join(root, f), 'utf8');
 const json = (f) => JSON.parse(read(f));
@@ -408,7 +408,7 @@ test('fasting: calendar export splits weekdays and shifts times', () => {
   assert.equal((off.match(/RRULE:FREQ=DAILY/g) || []).length, 5, 'no schedule → v1.2 behaviour');
 });
 
-test('v1.4.0: fast.days is capped before de-dup; hostile fast values never throw', () => {
+test('v1.4.1: fast.days is capped before de-dup; hostile fast values never throw', () => {
   const big = Array.from({ length: 200000 }, (_, i) => i % 7);
   const t0 = Date.now();
   assert.ok(C.sanitizeFast({ mode: 'lunch', days: big }).days.length <= 7);
@@ -424,7 +424,7 @@ test('v1.4.0: fast.days is capped before de-dup; hostile fast values never throw
 // ---------- [v1.4.0] Window streak, water & tea, weekly summary ----------
 const dayKey = (n) => C.addDays('2026-12-09', -n); // 2026-12-09 is a Wednesday
 const eaten = (extra = {}) => ({ b: ['blueberries'], s1: [], l: ['salmon', 'walnuts'], s2: ['dark-chocolate'], d: ['broccoli'], ...extra });
-test('v1.4.0: sanitising water/tea/out; water-only days survive', () => {
+test('v1.4.1: sanitising water/tea/out; water-only days survive', () => {
   const st = C.sanitizeStore({ schema: 2, active: 'p1', order: ['p1'], profiles: { p1: { name: 'A', log: {
     '2026-12-01': { water: 5, tea: 2 }, '2026-12-02': { water: 999, b: ['blueberries'], out: 1 }, '2026-12-03': { water: -3, tea: 1.5, out: 1 },
     '2026-12-04': { b: ['blueberries'], out: 'yes', water: '4' } } } } });
@@ -436,7 +436,7 @@ test('v1.4.0: sanitising water/tea/out; water-only days survive', () => {
   assert.equal(C.scoreDay(L['2026-12-01']).foods, 0);
   assert.equal(C.streak({ '2026-12-01': L['2026-12-01'] }, '2026-12-01'), 0);
 });
-test('v1.4.0: fasting window streak skips non-fasting days, breaks on misses and marks', () => {
+test('v1.4.1: fasting window streak skips non-fasting days, breaks on misses and marks', () => {
   // 2026-12-09 is a Wednesday. Schedule Mon–Fri; kept (food logged) on Tue, Mon, Sun, Thu, Wed(-7); Fri is missing.
   const fast = { mode: 'lunch', start: '12:30', hours: 8, days: [1, 2, 3, 4, 5] };
   const log = {};
@@ -455,7 +455,7 @@ test('v1.4.0: fasting window streak skips non-fasting days, breaks on misses and
   deq(C.fastAdherence({ mode: 'off', start: '10:00', hours: 8, days: [1] }, log, dayKey(0), true), { streak: 0, scheduled7: 0, kept7: 0 });
   assert.equal(C.windowKept(null), false);
 });
-test('v1.4.0: fluidStats and weeklySummary', () => {
+test('v1.4.1: fluidStats and weeklySummary', () => {
   const full = () => JSON.parse(JSON.stringify(FULL));
   const log = {}; for (let n = 0; n < 7; n++) log[dayKey(n)] = full();
   log[dayKey(0)].water = 8; log[dayKey(1)].water = 4; log[dayKey(1)].tea = 1;
@@ -482,6 +482,65 @@ test('v1.4.0: fluidStats and weeklySummary', () => {
   assert.equal(C.weeklySummary(thin, null, [pick.id], dayKey(0), true).suggest[0], pick.id);
   const fs = C.weeklySummary(log, { mode: 'lunch', start: '12:30', hours: 8, days: [0, 1, 2, 3, 4, 5, 6] }, [], dayKey(0), false);
   assert.equal(fs.fast.streak, 7); assert.equal(fs.fast.kept7, 7);
+});
+
+// ---------- [v1.4.1] Hot-path predicates, backup reminder ----------
+test('v1.4.1: isComplete/hasFood match scoreDay; streak and fastAdherence match a reference walk', () => {
+  const rand = lcg(11), ids = D.FOODS.map((f) => f.id).concat(['nope', '__proto__', '']);
+  const pickN = (n) => Array.from({ length: n }, () => ids[Math.floor(rand() * ids.length)]);
+  const mk = () => { const d = {}; for (const o of C.OCC_IDS) d[o] = rand() < 0.4 ? [] : pickN(1 + Math.floor(rand() * 3)); if (rand() < 0.3) d.need = [3, 4, 5, 1, 'x', 4.5][Math.floor(rand() * 6)]; if (rand() < 0.2) d.out = 1; return d; };
+  for (let i = 0; i < 4000; i++) {
+    const d = mk(), sc = C.scoreDay(d);
+    assert.equal(C.isComplete(d), sc.complete, JSON.stringify(d));
+    assert.equal(C.hasFood(d), sc.foods > 0, JSON.stringify(d));
+  }
+  assert.equal(C.isComplete(null), false); assert.equal(C.isComplete({}), false); assert.equal(C.hasFood(undefined), false);
+  // Reference implementations = the v1.4.0 algorithms.
+  const refStreak = (log, tKey) => { let k = tKey; if (!C.scoreDay(log[k]).complete) k = C.addDays(k, -1); let n = 0; while (k && n <= 730 && C.scoreDay(log[k]).complete) { n++; k = C.addDays(k, -1); } return n; };
+  const refAdh = (fast, log, tKey, open) => {
+    const r = { streak: 0, scheduled7: 0, kept7: 0 }; if (!fast || fast.mode === 'off') return r; let broke = false;
+    for (let i = 0; i < 400; i++) {
+      const k = C.addDays(tKey, -i);
+      if (!k || !C.fastingFor(fast, k)) { if (!k || (broke && i >= 7)) break; continue; }
+      if (i === 0 && open) continue;
+      const ok = C.scoreDay(log[k]).foods > 0 && !(log[k] && log[k].out === 1);
+      if (i < 7) { r.scheduled7++; if (ok) r.kept7++; }
+      if (!broke) { if (ok) r.streak++; else broke = true; }
+      if (broke && i >= 7) break;
+    }
+    return r;
+  };
+  for (let round = 0; round < 40; round++) {
+    const log = {}, today = '2026-12-09';
+    for (let n = 0; n < 60; n++) if (rand() < 0.85) log[C.addDays(today, -n)] = rand() < 0.7 ? JSON.parse(JSON.stringify(FULL)) : mk();
+    const days = [0, 1, 2, 3, 4, 5, 6].filter(() => rand() < 0.6);
+    const fast = { mode: rand() < 0.5 ? 'lunch' : 'breakfast', start: '12:30', hours: 8, days: days.length ? days : [2] };
+    for (const t of [today, C.addDays(today, -3)]) {
+      assert.equal(C.streak(log, t), refStreak(log, t));
+      for (const open of [true, false]) deq(C.fastAdherence(fast, log, t, open), refAdh(fast, log, t, open));
+    }
+  }
+  assert.equal(C.streak({}, 'garbage'), 0);
+  assert.equal(C.bestStreak({ '2026-12-01': FULL, '2026-12-02': FULL, '2026-12-04': FULL }), 2);
+});
+test('v1.4.1: backup reminder sanitising and due logic', () => {
+  const mkStore = (nDays, backup) => {
+    const log = {}; for (let n = 0; n < nDays; n++) log[C.addDays('2026-12-09', -n)] = { b: ['blueberries'], s1: [], l: [], s2: [], d: [] };
+    return C.sanitizeStore({ schema: 2, active: 'p1', order: ['p1'], profiles: { p1: { name: 'A', log } }, settings: { backup } });
+  };
+  const today = '2026-12-09';
+  assert.equal(C.sanitizeStore(null).settings.backup.last, null);
+  deq(mkStore(0, { last: '2026-02-30', snooze: {} }).settings.backup, { last: null, snooze: null }, 'invalid dates dropped');
+  assert.equal(C.backupDue(mkStore(4, {}), today), false, 'too little data to bother');
+  assert.equal(C.backupDue(mkStore(5, {}), today), true, 'data but never backed up');
+  assert.equal(C.daysBetween('2026-11-11', today), 28);
+  assert.equal(C.backupDue(mkStore(9, { last: '2026-11-11' }), today), true, 'exactly 28 days → due');
+  assert.equal(C.backupDue(mkStore(9, { last: '2026-11-12' }), today), false, '27 days → not due');
+  assert.equal(C.backupDue(mkStore(9, { last: '2026-12-20' }), today), false, 'a backup dated in the future (clock change) is never due');
+  assert.equal(C.backupDue(mkStore(9, { last: '2026-10-01', snooze: '2026-12-10' }), today), false, 'snoozed until tomorrow');
+  assert.equal(C.backupDue(mkStore(9, { last: '2026-10-01', snooze: today }), today), true, 'snooze ends on its date');
+  assert.equal(C.daysBetween('2026-03-28', '2026-03-30'), 2); // DST-safe (UTC day arithmetic)
+  assert.ok(Number.isNaN(C.daysBetween('x', today)));
 });
 
 console.log(`\n${passed} passed, ${failed} failed — ${D.FOODS.length} foods, ${D.ILLNESSES.length} illnesses, ${D.RECIPES.length} recipes.`);
