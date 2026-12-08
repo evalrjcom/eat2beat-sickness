@@ -1,7 +1,7 @@
 /*!
- * eat2beat-i18n_v1.5.0.js — Eat2Beat Sickness UI strings (v1.5.0)
+ * eat2beat-i18n_v1.6.0.js — Eat2Beat Sickness UI strings (v1.6.0)
  * [v1.2.0] New. English is built in; Spanish/Chinese UI strings and food/illness
- * translations live in data/i18n_<lang>_v1.5.0.json and are fetched on demand.
+ * translations live in data/i18n_<lang>_v1.6.0.json and are fetched on demand.
  * Lookup order: active locale → English → the key itself (never throws).
  * {name} placeholders are filled from a vars object; values are inserted as
  * text by the UI (textContent), so translations cannot inject markup.
@@ -170,6 +170,10 @@
     rampDone: 'Ramp-up finished: you are at your {target} h target window.',
     rampNone: 'Your target window is already the widest, so there is nothing to ease into.',
     rampCalNote: 'The calendar file uses your target window; in-app reminders follow the weekly ramp.',
+    // [v1.6.0] Fasting overlay on the month calendar
+    fastKeptShort: 'window kept',
+    fastMissedShort: 'window missed',
+    fastMonth: 'Fasting windows kept this month: {k} of {s}',
     durHM: '{h} h {m} min',
     durM: '{m} min',
     version: 'Version'

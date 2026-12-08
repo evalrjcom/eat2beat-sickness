@@ -1,5 +1,17 @@
 # Changelog — Eat2Beat Sickness
 
+## v1.6.0 — 2026-12-08
+### Added
+- **Fasting history on the month calendar** (More → Insights): on fasting days each cell gets a ✓ (window kept) or ✕ (outside the window or nothing logged), plus a line "Fasting windows kept this month: k of s".
+  - Uses the same rule as the window streak: food logged and not marked "ate outside my window".
+  - Today shows nothing until its window has closed. Days before your first logged day, non-fasting days and future days aren't judged.
+  - The marker is a glyph and is part of each cell's accessible name, so it doesn't rely on colour.
+- Spanish and Chinese strings.
+
+### Changed
+- `monthGrid(log, year, month, fast?, today?, todayOpen?)` gains optional fasting arguments and cells carry `fast` (`'kept' | 'missed' | 'pending' | null`); new `fastDayStatus()`. Calls without the new arguments behave as before. Like the streak, past days are judged against the *current* schedule.
+
+
 ## v1.5.0 — 2026-12-07
 ### Added
 - **Ramp-up plan** under *More → ⏳ Fasting schedule → Ease in gradually*: start with a wider eating window and tighten it one step per week to your target window.

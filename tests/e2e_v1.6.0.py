@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""e2e_v1.5.0.py — Eat2Beat Sickness v1.5.0 browser end-to-end checks.
+"""e2e_v1.6.0.py — Eat2Beat Sickness v1.6.0 browser end-to-end checks.
 
 Run:  python3 -m http.server 8765 &   (from the repo root)
-      python3 tests/e2e_v1.5.0.py [base_url]
+      python3 tests/e2e_v1.6.0.py [base_url]
 Needs: pip install playwright && playwright install chromium
 Open Food Facts is mocked with page.route, so no real network calls are made.
 """
@@ -10,7 +10,7 @@ import asyncio, json, sys
 from playwright.async_api import async_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
-VERSION = '1.5.0'
+VERSION = '1.6.0'
 fails = []
 
 def check(cond, msg):
@@ -286,6 +286,17 @@ async def main():
         await pg.locator('#ramp-on').uncheck()
         await pg.wait_for_function('!document.querySelector("#fasting-card .fasting-ramp")')
         await pg.select_option('#fast-mode', 'off')
+
+        # --- [v1.6.0] Fasting overlay on the month calendar
+        await pg.goto(BASE + '#more')
+        await pg.select_option('#fast-mode', 'lunch')
+        await pg.wait_for_selector('.heatmap')
+        check(await pg.locator('.hm-cell.fk').count() + await pg.locator('.hm-cell.fm').count() >= 1, 'month calendar marks fasting days')
+        check('Fasting windows kept this month' in await pg.inner_text('.card:has(.heatmap)'), 'month summary of kept windows')
+        label = await pg.locator('.hm-cell.fk, .hm-cell.fm').first.get_attribute('aria-label')
+        check('window' in label, 'overlay is also in the accessible name')
+        await pg.select_option('#fast-mode', 'off')
+        check(await pg.locator('.hm-cell.fk, .hm-cell.fm').count() == 0, 'overlay disappears when fasting is off')
 
         # --- Language switch
         await pg.goto(BASE + '#more')
