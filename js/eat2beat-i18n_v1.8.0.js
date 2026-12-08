@@ -1,7 +1,7 @@
 /*!
- * eat2beat-i18n_v1.7.0.js — Eat2Beat Sickness UI strings (v1.7.0)
+ * eat2beat-i18n_v1.8.0.js — Eat2Beat Sickness UI strings (v1.8.0)
  * [v1.2.0] New. English is built in; Spanish/Chinese UI strings and food/illness
- * translations live in data/i18n_<lang>_v1.7.0.json and are fetched on demand.
+ * translations live in data/i18n_<lang>_v1.8.0.json and are fetched on demand.
  * Lookup order: active locale → English → the key itself (never throws).
  * {name} placeholders are filled from a vars object; values are inserted as
  * text by the UI (textContent), so translations cannot inject markup.
@@ -181,6 +181,15 @@
     rampCustomNote: 'A day with its own window length is not part of the ramp-up.',
     calStale: 'Your fasting schedule changed since you saved the calendar file. Calendar apps can\'t update old events: delete the old Eat2Beat events, then add this new file.',
     calUpdate: 'Update calendar file',
+    // [v1.8.0] Share a schedule by link
+    sharePlan: 'Share my schedule',
+    sharePlanText: 'My Eat2Beat fasting schedule: {summary}. Open this link to try it:',
+    importTitle: 'Use this fasting schedule?',
+    importFrom: 'Someone shared this schedule with you. The link carries only the schedule: no food log or personal data. Nothing changes until you confirm.',
+    importReplace: 'This replaces the current schedule for {name}.',
+    importUse: 'Use this schedule',
+    importDone: 'Schedule applied',
+    importBad: 'That link isn\'t a valid Eat2Beat schedule.',
     durHM: '{h} h {m} min',
     durM: '{m} min',
     version: 'Version'

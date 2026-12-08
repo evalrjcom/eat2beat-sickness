@@ -1,28 +1,28 @@
-# Eat2Beat Sickness v1.7.0 — Developer Guide
+# Eat2Beat Sickness v1.8.0 — Developer Guide
 
 ## Architecture
 Plain browser JavaScript: no frameworks, no build step, no dependencies. Four scripts load in order:
 
-1. `js/eat2beat-i18n_v1.7.0.js` → `window.E2B_I18N`: `t(key, vars)`, `setLocale(code, ui)`, `lang()`, `EN_KEYS`.
+1. `js/eat2beat-i18n_v1.8.0.js` → `window.E2B_I18N`: `t(key, vars)`, `setLocale(code, ui)`, `lang()`, `EN_KEYS`.
    - English strings are built in.
    - Lookup order is active locale → English → the key itself.
    - `setLocale` only accepts string values for known keys, so a bad locale file can't add keys or break the UI.
-2. `js/eat2beat-data_v1.7.0.js` → `window.E2B_DATA_FACTORY.build(foodsJson, recipesJson, locale)`.
+2. `js/eat2beat-data_v1.8.0.js` → `window.E2B_DATA_FACTORY.build(foodsJson, recipesJson, locale)`.
    - Holds the static definitions: systems, categories, occasions, cautions, illnesses and aisles.
    - Validates every JSON row: id regex, known category, `ARMDI` systems, de-duplication.
    - Overlays translations and returns a frozen dataset.
-3. `js/eat2beat-core_v1.7.0.js` → `window.E2B_CORE_FACTORY(D)`.
+3. `js/eat2beat-core_v1.8.0.js` → `window.E2B_CORE_FACTORY(D)`.
    - Pure logic with no DOM access, so the tests run it in Node via `vm`.
-4. `js/eat2beat_v1.7.0.js` → the UI.
+4. `js/eat2beat_v1.8.0.js` → the UI.
    - Async boot, hash router (`#today`, `#foods`, `#plan`, `#prevent`, `#more`; the v1.x links `#illness` and `#systems` map to `#prevent`).
    - One `<dialog>` bottom sheet.
 
 ### Data on demand
 | File | Contents |
 |---|---|
-| `data/foods_v1.7.0.json` | `{version, rows: [[id, name, category, "ARMDI", note, cautions[], aliases[]], …]}`; aliases are ingredient-label synonyms for matching |
-| `data/recipes_v1.7.0.json` | `{version, recipes: [{id, name, occ[], minutes, ingredients[foodId], steps[]}]}` |
-| `data/i18n_es_v1.7.0.json`, `data/i18n_zh_v1.7.0.json` | `{ui: {...}, data: {categories, occasions, aisles, cautions, systems, foods: {id: [name, note]}, illnesses: {id: {name, summary, habits[], keyNotes[]}}, recipes: {id: [name, steps[]]}}}` |
+| `data/foods_v1.8.0.json` | `{version, rows: [[id, name, category, "ARMDI", note, cautions[], aliases[]], …]}`; aliases are ingredient-label synonyms for matching |
+| `data/recipes_v1.8.0.json` | `{version, recipes: [{id, name, occ[], minutes, ingredients[foodId], steps[]}]}` |
+| `data/i18n_es_v1.8.0.json`, `data/i18n_zh_v1.8.0.json` | `{ui: {...}, data: {categories, occasions, aisles, cautions, systems, foods: {id: [name, note]}, illnesses: {id: {name, summary, habits[], keyNotes[]}}, recipes: {id: [name, steps[]]}}}` |
 
 How the files are loaded:
 - Boot fetches foods and recipes, plus the locale file when the language isn't English.
@@ -30,7 +30,7 @@ How the files are loaded:
 - A failed load shows a retry card. A missing locale falls back to English.
 - `index.html` preloads the foods file. `sw.js` precaches all four data files, so the app works offline after one visit.
 
-The locale files are **generated**: edit `tools/i18n/<lang>.py`, then run `python3 tools/i18n/build_i18n_v1.7.0.py`. The script fails if any food, recipe, note or step count is missing.
+The locale files are **generated**: edit `tools/i18n/<lang>.py`, then run `python3 tools/i18n/build_i18n_v1.8.0.py`. The script fails if any food, recipe, note or step count is missing.
 
 ### Store (schema 2, `localStorage['e2b.v2']`)
 ```json
@@ -116,6 +116,9 @@ Related helpers: `activeOccasions(fast, key)`, `needFor(fast, key)`, and `fastSt
 - `weeklySummary(log, fast, favorites, endKey, todayOpen)`: 7 days ending at `endKey` using `rangeStats`, `weeklyVariety`, `fastAdherence` and `fluidStats`. `weakest` is the least-covered system (null when every system was covered on every logged day); `suggest` is up to 4 foods supporting it that weren't eaten that week (favorites first, then more systems, never alcohol).
 - UI: window streak + "ate outside my window" toggle on the fasting card, water & tea card on Today, summary card on Today on Sundays and under More. "Add to grocery list" appends names to the shared extras (max 100, no duplicates).
 
+### Share a schedule (v1.8.0)
+`encodePlan(fast)` → `p1.<b|l>.<HHMM>.<hours>.<days>[.<d>:<HHMM|->:<hours|->_…]` or `null` when off; ramp, log and profile data are never included. `decodePlan(tok)` is strict (length ≤120, one anchored regex, explicit range checks, duplicates rejected) and returns a `sanitizeFast` result or `null`. The UI handles `#plan=<token>` in `route()`: decode, `history.replaceState` to `#more`, then an import sheet; applying keeps the profile's own `ramp`. Links are plain hash fragments, so the service worker and CSP need no changes. Deliberately no QR code yet (would need an in-repo encoder because of the no-dependency, strict-CSP rules).
+
 ### Per-day windows and calendar freshness (v1.7.0)
 `fast.over = { [0..6]: { start?: 'HH:MM', hours?: 6..12 } }`, validated in `sanitizeFast` (own keys only, empty entries dropped). `fastingFor` applies the weekday's override before clamping to the mode's start range and `LATEST_END`; a day with `over.hours` skips `rampFor`; the result carries `custom`. `fastSig(fast)` fingerprints the calendar-relevant schedule (mode + each weekday's window, ramp ignored); `settings.calSig[profileId]` stores the fingerprint of the last saved file, and the UI shows the update prompt when they differ. `buildICS` groups fasting weekdays by identical window; the largest group keeps the original UIDs, others get `-g2`, `-g3`. Changing mode resets `over`.
 
@@ -190,10 +193,10 @@ A real push setup would need Web Push (VAPID keys plus a small server that store
 
 ### Running tests locally
 ```bash
-node tests/validate_v1.7.0.mjs                    # 33 suites
-TZ=Australia/Lord_Howe node tests/validate_v1.7.0.mjs
+node tests/validate_v1.8.0.mjs                    # 36 suites
+TZ=Australia/Lord_Howe node tests/validate_v1.8.0.mjs
 python3 -m http.server 8765 &                     # then:
-python3 tests/e2e_v1.7.0.py http://localhost:8765/   # needs: pip install playwright && playwright install chromium
+python3 tests/e2e_v1.8.0.py http://localhost:8765/   # needs: pip install playwright && playwright install chromium
 ```
 
 ## Releasing a new version (keep every reference in sync)

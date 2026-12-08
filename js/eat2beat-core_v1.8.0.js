@@ -1,5 +1,5 @@
 /*!
- * eat2beat-core_v1.7.0.js — Eat2Beat Sickness pure logic (v1.7.0)
+ * eat2beat-core_v1.8.0.js — Eat2Beat Sickness pure logic (v1.8.0)
  * No DOM access. [v1.2.0] Now a factory: E2B_CORE_FACTORY(D) is called once the
  * dataset has been built from the on-demand JSON files, and by the Node tests.
  *
@@ -573,6 +573,39 @@
       for (let d = 0; d < 7; d++) { const f = fastingFor(nr, addDays('2026-01-04', d)); parts.push(d + ':' + (f ? f.start + '-' + f.end : 'x')); } // 2026-01-04 is a Sunday
       return parts.join('|');
     }
+    /**
+     * [v1.8.0] Share a schedule as a short text token (no JSON, no log data):
+     *   p1.<b|l>.<HHMM>.<hours>.<days>[.<d>:<HHMM|->:<hours|->_…]   e.g. p1.l.1230.8.1234560.6:1400:-
+     * decodePlan() is strict: any malformed or out-of-range part rejects the whole token (returns null).
+     */
+    const PLAN_RE = /^p1\.[bl]\.\d{4}\.\d{1,2}\.[0-6]{1,7}(\.[0-6]:(\d{4}|-):(\d{1,2}|-)(_[0-6]:(\d{4}|-):(\d{1,2}|-)){0,6})?$/;
+    function encodePlan(fast) {
+      const f = sanitizeFast(fast);
+      if (f.mode === 'off') return null;
+      let s = 'p1.' + (f.mode === 'breakfast' ? 'b' : 'l') + '.' + f.start.replace(':', '') + '.' + f.hours + '.' + f.days.join('');
+      const ov = [];
+      for (let d = 0; d <= 6; d++) if (own(f.over, d) && f.days.indexOf(d) !== -1) ov.push(d + ':' + (f.over[d].start ? f.over[d].start.replace(':', '') : '-') + ':' + (f.over[d].hours || '-'));
+      return ov.length ? s + '.' + ov.join('_') : s;
+    }
+    function decodePlan(tok) {
+      if (typeof tok !== 'string' || tok.length > 120 || !PLAN_RE.test(tok)) return null;
+      const p = tok.split('.');
+      const time = function (x) { const t = x.slice(0, 2) + ':' + x.slice(2); return TIME_RE.test(t) ? t : null; };
+      const f = { mode: p[1] === 'b' ? 'breakfast' : 'lunch', start: time(p[2]), hours: Number(p[3]), days: [], over: {} };
+      if (!f.start || f.hours < FAST_HOURS_MIN || f.hours > FAST_HOURS_MAX) return null;
+      for (const c of p[4]) { const d = Number(c); if (f.days.indexOf(d) !== -1) return null; f.days.push(d); }
+      f.days.sort(function (a, b) { return a - b; });
+      if (p[5]) for (const part of p[5].split('_')) {
+        const q = part.split(':'), d = Number(q[0]), e = {};
+        if (own(f.over, d)) return null;
+        if (q[1] !== '-') { e.start = time(q[1]); if (!e.start) return null; }
+        if (q[2] !== '-') { e.hours = Number(q[2]); if (e.hours < FAST_HOURS_MIN || e.hours > FAST_HOURS_MAX) return null; }
+        if (!e.start && !e.hours) return null; // an override that changes nothing is not a valid token
+        f.over[d] = e;
+      }
+      const out = sanitizeFast(f);
+      return out.mode === 'off' ? null : out;
+    }
     /** Active occasions for a date (all five when not fasting). */
     function activeOccasions(fast, key) { const f = fastingFor(fast, key); return f ? f.occasions : OCC_IDS.slice(); }
     /** Eating occasions a day needs to count as complete (5, or fewer on a fasting day). */
@@ -911,7 +944,7 @@
       const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
       const label = opts.labels || {};
       const body = icsEscape(cleanText(opts.body || 'Log a 5x5x5 food in Eat2Beat.', 200));
-      const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Eat2Beat Sickness//5x5x5 v1.7.0//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+      const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Eat2Beat Sickness//5x5x5 v1.8.0//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
       // [v1.3.0] Fasting: normal-day events recur only on non-fasting weekdays, and fasting-day events
       // (shifted times, skipped meals dropped, plus a "window closes" alarm) only on fasting weekdays.
       const fast = opts.fast && opts.fast.mode !== 'off' && FAST_SPEC[opts.fast.mode] ? opts.fast : null;
@@ -1005,7 +1038,7 @@
       groceryGroups: groceryGroups, recipeSystems: recipeSystems, matchRecipes: matchRecipes,
       monthGrid: monthGrid, rangeStats: rangeStats, riskSummary: riskSummary,
       backupDue: backupDue, daysBetween: daysBetween, BACKUP_SNOOZE_DAYS: BACKUP_SNOOZE_DAYS, BACKUP_EVERY_DAYS: BACKUP_EVERY_DAYS,
-      fastDayStatus: fastDayStatus, fastSig: fastSig,
+      fastDayStatus: fastDayStatus, fastSig: fastSig, encodePlan: encodePlan, decodePlan: decodePlan,
       hasFood: hasFood, isComplete: isComplete, windowKept: windowKept, fastAdherence: fastAdherence, fluidStats: fluidStats, weeklySummary: weeklySummary, MAX_FLUID: MAX_FLUID, WATER_GOAL: WATER_GOAL,
       matchIngredients: matchIngredients, validBarcode: validBarcode, buildICS: buildICS,
       illnessesForFood: illnessesForFood, foodsForIllness: foodsForIllness

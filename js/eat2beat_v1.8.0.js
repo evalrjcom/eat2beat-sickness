@@ -1,5 +1,5 @@
 /*!
- * eat2beat_v1.7.0.js — Eat2Beat Sickness UI (v1.7.0)
+ * eat2beat_v1.8.0.js — Eat2Beat Sickness UI (v1.8.0)
  * Vanilla JS, no dependencies. All DOM is built with createElement/textContent
  * (no innerHTML), so the strict CSP in index.html holds.
  *
@@ -13,11 +13,11 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.7.0';
+  const VERSION = '1.8.0';
   const STORE_KEY = 'e2b.v2';          // [v1.2.0] household store (schema 2)
   const LEGACY_KEY = 'e2b.state';      // v1.x single-user state, migrated on first run
-  const DATA_FILES = { foods: 'data/foods_v1.7.0.json', recipes: 'data/recipes_v1.7.0.json' };
-  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.7.0.json'; };
+  const DATA_FILES = { foods: 'data/foods_v1.8.0.json', recipes: 'data/recipes_v1.8.0.json' };
+  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.8.0.json'; };
   const OFF_API = 'https://world.openfoodfacts.org/api/v2/product/';
   const I18N = window.E2B_I18N;
   const t = I18N.t;
@@ -758,9 +758,51 @@
           h('p', null, h('strong', null, t('fastPreview', { start: prev.start, end: prev.end, fast: fmtHours(prev.fastHours) }))),
           h('ul', { class: 'bullets small' }, prev.occasions.map(function (o) { return h('li', null, prev.times[o] + ' — ' + occName(o)); })),
           h('p', { class: 'muted small' }, t('fastSkips', { list: prev.skipped.map(occName).join(', ') }))) : null,
-        h('p', { class: 'muted small' }, t('fastCalNote'))
+        h('p', { class: 'muted small' }, t('fastCalNote')),
+        h('button', { class: 'btn small', type: 'button', id: 'share-plan', onclick: shareSchedule }, '🔗 ' + t('sharePlan')) // [v1.8.0]
       ] : null,
       h('p', { class: 'disclaimer small' }, '⚠︎ ' + t('fastCaution')));
+  }
+
+  // [v1.8.0] Share a schedule as a link. The link carries only the schedule (never the log, name or favourites);
+  // opening one shows what it contains and changes nothing until you confirm.
+  function planSummary(f) {
+    return [1, 2, 3, 4, 5, 6, 0].map(function (d) {
+      const x = C.fastingFor(f, C.addDays('2026-01-04', d));
+      return x ? weekdayName(d) + ' ' + x.start + '–' + x.end : null;
+    }).filter(Boolean).join(' · ');
+  }
+  function shareSchedule() {
+    const f = P().fast, tok = C.encodePlan(f);
+    if (!tok) return;
+    shareText(t('sharePlanText', { summary: planSummary(f) }) + '\n' + location.href.split('#')[0] + '#plan=' + tok, t('sharePlan'));
+  }
+  function openImport(fast) {
+    const pr = P();
+    const apply = function () {
+      pr.fast = C.sanitizeFast(Object.assign({}, fast, { ramp: pr.fast.ramp })); // the ramp-up stays personal
+      const tk = C.todayKey();
+      syncNeed(tk, dayOf(tk));
+      ui.pendingPlan = null;
+      save(); scheduleReminders();
+      closeSheet(function () { toast(t('importDone')); render(); });
+    };
+    openSheet(t('importTitle'), h('div', { class: 'import-plan' },
+      h('p', { class: 'small' }, '⏳ ' + fastModeName(fast.mode) + ' · ' + t('fastHoursN', { n: fast.hours })),
+      h('p', { class: 'small fast-glance' }, '🗓 ' + planSummary(fast)),
+      h('p', { class: 'muted small' }, t('importFrom')),
+      pr.fast.mode !== 'off' ? h('p', { class: 'small' }, t('importReplace', { name: pr.name })) : null,
+      h('p', { class: 'disclaimer small' }, '⚠︎ ' + t('fastCaution')),
+      h('div', { class: 'chips' },
+        h('button', { class: 'btn primary', type: 'button', id: 'import-use', onclick: apply }, t('importUse')),
+        h('button', { class: 'btn', type: 'button', onclick: function () { closeSheet(); } }, t('cancel')))));
+  }
+  // A #plan=… link: decode strictly, drop the token from the address bar, then ask before changing anything.
+  function handleIncomingPlan(token) {
+    const fast = C.decodePlan(token);
+    try { history.replaceState(null, '', location.pathname + location.search + '#more'); } catch (e) { /* ignore */ }
+    ui.tab = 'more'; render(); window.scrollTo(0, 0);
+    if (fast) openImport(fast); else toast(t('importBad'));
   }
 
   // ---------------- Day planner card ----------------
@@ -1643,6 +1685,7 @@
   function go(tab) { if (location.hash !== '#' + tab) location.hash = tab; else route(); }
   function route() {
     let tg = location.hash.replace(/^#\/?/, '');
+    if (tg.slice(0, 5) === 'plan=') { handleIncomingPlan(tg.slice(5)); return; } // [v1.8.0]
     if (tg === 'illness' || tg === 'systems') tg = 'prevent'; // v1.x deep links
     ui.tab = Object.prototype.hasOwnProperty.call(VIEWS, tg) ? tg : 'today';
     render();

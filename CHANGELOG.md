@@ -1,5 +1,15 @@
 # Changelog — Eat2Beat Sickness
 
+## v1.8.0 — 2026-12-08
+### Added
+- **Share your fasting schedule by link** (More → Fasting → 🔗 *Share my schedule*): uses the phone's share sheet or copies the text. The link carries only the schedule (mode, start, window length, days and any per-day windows). It never contains your food log, name, favourites or ramp-up.
+- **Opening a shared link** shows what it contains and asks before changing anything. *Use this schedule* applies it to the active profile (keeping that profile's own ramp-up); *Cancel* changes nothing. The token is removed from the address bar straight away.
+- Spanish and Chinese strings.
+
+### Security
+- The link format is a short text token (e.g. `p1.l.1230.8.1234560.6:1400:-`), not JSON or base64. It is matched against a strict pattern and every field is range-checked; anything malformed or out of range rejects the whole link. Nothing from a link is rendered as HTML.
+
+
 ## v1.7.0 — 2026-12-07
 ### Added
 - **Per-day windows** (More → Fasting → *Different times on certain days*): give any fasting weekday its own first-meal time and/or window length, e.g. a later start at the weekend. "Default" follows the main settings.
