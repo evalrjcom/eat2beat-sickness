@@ -1,5 +1,5 @@
 /*!
- * eat2beat_v1.6.0.js — Eat2Beat Sickness UI (v1.6.0)
+ * eat2beat_v1.7.0.js — Eat2Beat Sickness UI (v1.7.0)
  * Vanilla JS, no dependencies. All DOM is built with createElement/textContent
  * (no innerHTML), so the strict CSP in index.html holds.
  *
@@ -13,11 +13,11 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.6.0';
+  const VERSION = '1.7.0';
   const STORE_KEY = 'e2b.v2';          // [v1.2.0] household store (schema 2)
   const LEGACY_KEY = 'e2b.state';      // v1.x single-user state, migrated on first run
-  const DATA_FILES = { foods: 'data/foods_v1.6.0.json', recipes: 'data/recipes_v1.6.0.json' };
-  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.6.0.json'; };
+  const DATA_FILES = { foods: 'data/foods_v1.7.0.json', recipes: 'data/recipes_v1.7.0.json' };
+  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.7.0.json'; };
   const OFF_API = 'https://world.openfoodfacts.org/api/v2/product/';
   const I18N = window.E2B_I18N;
   const t = I18N.t;
@@ -680,6 +680,14 @@
       const v = (m < 600 ? '0' : '') + Math.floor(m / 60) + ':' + (m % 60 ? '30' : '00');
       opts.push(h('option', { value: v, selected: v === f.start }, v));
     }
+    const startOpts = function (sel, defLabel) { // [v1.7.0] start-time options; '' = use the default window
+      const o = [h('option', { value: '', selected: !sel }, defLabel)];
+      for (let m = spec.min; m <= spec.max; m += 30) {
+        const v = (m < 600 ? '0' : '') + Math.floor(m / 60) + ':' + (m % 60 ? '30' : '00');
+        o.push(h('option', { value: v, selected: v === sel }, v));
+      }
+      return o;
+    };
     // An imported/out-of-grid start is clamped by fastingFor; show what will actually be used.
     if (spec && !opts.some(function (o) { return o.selected; })) {
       const eff = C.fastingFor(Object.assign({}, f, { days: [0, 1, 2, 3, 4, 5, 6] }), C.todayKey()).start;
@@ -694,7 +702,7 @@
       h('p', { class: 'muted small' }, t('fastingIntro')),
       h('label', { class: 'field' }, h('span', null, t('fastMode')),
         h('select', { class: 'select', id: 'fast-mode', onchange: function (e) {
-          f.mode = e.target.value;
+          f.mode = e.target.value; f.over = {}; // [v1.7.0] custom days belong to the old mode's time range
           if (f.mode !== 'off') { f.start = C.FAST_SPEC[f.mode].def; if (!f.days.length) f.days = [0, 1, 2, 3, 4, 5, 6]; }
           commit();
         } }, C.FAST_MODES.map(function (m) { return h('option', { value: m, selected: f.mode === m }, fastModeName(m)); }))),
@@ -714,6 +722,38 @@
               toggleIn(f.days, d); commit();
             } }, weekdayName(d));
           }))),
+        // [v1.7.0] Different times on certain days: one row per fasting day; "Default" follows the settings above.
+        h('details', { class: 'fast-custom', open: Object.keys(f.over || {}).length > 0 },
+          h('summary', null, t('fastCustom')),
+          h('p', { class: 'muted small' }, t('fastCustomHint')),
+          [1, 2, 3, 4, 5, 6, 0].filter(function (d) { return f.days.indexOf(d) !== -1; }).map(function (d) {
+            const o = (f.over && f.over[d]) || {};
+            const set = function (k, v) {
+              if (!f.over) f.over = {};
+              const e = Object.assign({}, f.over[d]);
+              if (v === '' || v === null) delete e[k]; else e[k] = v;
+              if (e.start || e.hours) f.over[d] = e; else delete f.over[d];
+              commit();
+            };
+            return h('div', { class: 'time-grid fast-day-row' },
+              h('label', { class: 'field' }, h('span', null, weekdayName(d)),
+                h('select', { class: 'select', id: 'ov-start-' + d, 'aria-label': weekdayName(d) + ' — ' + t('fastFirstMeal'),
+                  onchange: function (e) { set('start', e.target.value); } }, startOpts(o.start, t('fastDefault')))),
+              h('label', { class: 'field' }, h('span', { 'aria-hidden': 'true' }, '\u00a0'),
+                h('select', { class: 'select', id: 'ov-hours-' + d, 'aria-label': weekdayName(d) + ' — ' + t('fastWindow'),
+                  onchange: function (e) { set('hours', e.target.value === '' ? null : Number(e.target.value)); } },
+                  [h('option', { value: '', selected: !o.hours }, t('fastDefault'))].concat([6, 7, 8, 9, 10, 11, 12].map(function (n) {
+                    return h('option', { value: String(n), selected: o.hours === n }, t('fastHoursN', { n: n }));
+                  })))));
+          }),
+          Object.keys(f.over || {}).some(function (d) { return f.over[d].hours; }) ? h('p', { class: 'muted small' }, t('rampCustomNote')) : null),
+        Object.keys(f.over || {}).length ? h('p', { class: 'small fast-glance' }, '🗓 ' + [1, 2, 3, 4, 5, 6, 0].map(function (d) {
+          const x = C.fastingFor(f, C.addDays('2026-01-04', d));
+          return x ? weekdayName(d) + ' ' + x.start + '–' + x.end : null;
+        }).filter(Boolean).join(' · ')) : null,
+        calendarStale() ? h('div', { class: 'card nudge', role: 'status', id: 'cal-stale' },
+          h('p', { class: 'small' }, '📆 ' + t('calStale')),
+          h('button', { class: 'btn small primary', type: 'button', onclick: downloadCalendar }, t('calUpdate'))) : null,
         prev ? h('div', { class: 'fast-preview' },
           h('p', null, h('strong', null, t('fastPreview', { start: prev.start, end: prev.end, fast: fmtHours(prev.fastHours) }))),
           h('ul', { class: 'bullets small' }, prev.occasions.map(function (o) { return h('li', null, prev.times[o] + ' — ' + occName(o)); })),
@@ -1352,6 +1392,16 @@
       scheduleReminders(); // re-arm for tomorrow
     }, Math.min(msUntil(nh), 2147483000));
   }
+  // [v1.7.0] Build + save the calendar file and remember which schedule it holds (so a later change can offer an update).
+  function downloadCalendar() {
+    const r = S.settings.reminders;
+    const labels = { windowCloses: t('windowCloses') }; D.OCCASIONS.forEach(function (o) { labels[o.id] = o.name; });
+    downloadFile(C.buildICS({ times: r.times, labels: labels, body: t('reminderBody'), fast: P().fast }), 'eat2beat-reminders.ics', 'text/calendar');
+    S.settings.calSig[S.active] = C.fastSig(P().fast);
+    save(); render();
+  }
+  // True once a calendar file was saved for this profile and the schedule has changed since.
+  function calendarStale() { const was = S.settings.calSig[S.active]; return !!was && was !== C.fastSig(P().fast); }
   function remindersCard() {
     const r = S.settings.reminders;
     const supported = 'Notification' in window;
@@ -1366,10 +1416,7 @@
       h('h2', null, '⏰ ' + t('reminders')),
       h('p', { class: 'muted small' }, t('remindersIntro')),
       P().fast.mode !== 'off' ? h('p', { class: 'muted small' }, '⏳ ' + t('remindersFastNote')) : null,
-      h('button', { class: 'btn primary block', type: 'button', onclick: function () {
-        const labels = { windowCloses: t('windowCloses') }; D.OCCASIONS.forEach(function (o) { labels[o.id] = o.name; });
-        downloadFile(C.buildICS({ times: r.times, labels: labels, body: t('reminderBody'), fast: P().fast }), 'eat2beat-reminders.ics', 'text/calendar');
-      } }, '📆 ' + t('addCalendar')),
+      h('button', { class: 'btn primary block', type: 'button', onclick: downloadCalendar }, '📆 ' + t('addCalendar')),
       h('label', { class: 'check-row' }, toggle, h('span', null, t('inAppReminders'))),
       h('div', { class: 'time-grid' }, D.OCCASIONS.map(function (o) {
         return h('label', { class: 'field' }, h('span', null, o.icon + ' ' + o.name),

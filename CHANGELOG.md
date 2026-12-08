@@ -1,5 +1,21 @@
 # Changelog — Eat2Beat Sickness
 
+## v1.7.0 — 2026-12-07
+### Added
+- **Per-day windows** (More → Fasting → *Different times on certain days*): give any fasting weekday its own first-meal time and/or window length, e.g. a later start at the weekend. "Default" follows the main settings.
+  - Meal times, countdown, planner, reminders, window streak and month calendar all use that day's own window.
+  - A day with its own window length is exempt from the ramp-up; a day with only its own start time still follows it.
+  - A "🗓 Mon 12:30–20:30 · … · Sat 14:00–22:00" line summarises the week once any day is customised.
+- **Updated calendar file in one tap:** once you've saved a calendar file, changing the schedule shows "Update calendar file" right in the fasting card. Calendar apps can't edit old events, so the prompt reminds you to delete the old Eat2Beat ones first.
+- Spanish and Chinese strings.
+
+### Changed
+- The calendar file now writes one set of events per distinct window (weekdays that share a window share events). The most common window keeps the original event IDs, so a schedule without custom days produces the same file as before.
+- Changing the fasting mode clears custom days (their times belong to the old mode's range).
+- Windows are still kept inside the mode's start range and end by 22:00; a length that doesn't fit is shortened to whole hours.
+- New data: `fast.over` (per-weekday overrides) and `settings.calSig` (per-profile fingerprint of the last saved calendar file). Both are validated on load; older backups import unchanged.
+
+
 ## v1.6.0 — 2026-12-08
 ### Added
 - **Fasting history on the month calendar** (More → Insights): on fasting days each cell gets a ✓ (window kept) or ✕ (outside the window or nothing logged), plus a line "Fasting windows kept this month: k of s".

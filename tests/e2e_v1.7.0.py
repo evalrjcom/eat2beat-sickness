@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""e2e_v1.6.0.py — Eat2Beat Sickness v1.6.0 browser end-to-end checks.
+"""e2e_v1.7.0.py — Eat2Beat Sickness v1.7.0 browser end-to-end checks.
 
 Run:  python3 -m http.server 8765 &   (from the repo root)
-      python3 tests/e2e_v1.6.0.py [base_url]
+      python3 tests/e2e_v1.7.0.py [base_url]
 Needs: pip install playwright && playwright install chromium
 Open Food Facts is mocked with page.route, so no real network calls are made.
 """
@@ -10,7 +10,7 @@ import asyncio, json, sys
 from playwright.async_api import async_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
-VERSION = '1.6.0'
+VERSION = '1.7.0'
 fails = []
 
 def check(cond, msg):
@@ -129,6 +129,7 @@ async def main():
         async with pg.expect_download() as dl:
             await pg.locator('button', has_text='Add 5 daily reminders').click()
         ics = open(await (await dl.value).path(), encoding='utf-8').read()
+        check(await pg.locator('#cal-stale').count() == 0, 'prompt clears once the current schedule is saved')
         check(ics.count('BEGIN:VEVENT') == 5 and 'RRULE:FREQ=DAILY' in ics and 'BEGIN:VALARM' in ics, 'ICS has 5 daily alarms')
         async with pg.expect_download() as dl:
             await pg.locator('button', has_text='Download').click()
@@ -297,6 +298,33 @@ async def main():
         check('window' in label, 'overlay is also in the accessible name')
         await pg.select_option('#fast-mode', 'off')
         check(await pg.locator('.hm-cell.fk, .hm-cell.fm').count() == 0, 'overlay disappears when fasting is off')
+
+        # --- [v1.7.0] Per-day windows + updated calendar prompt
+        await pg.goto(BASE + '#more')
+        await pg.select_option('#fast-mode', 'lunch')
+        check(await pg.locator('.fast-glance').count() == 0, 'no week summary until a day is customised')
+        await pg.locator('#fasting-card summary').click()
+        await pg.select_option('#ov-start-6', '14:00')
+        await pg.wait_for_selector('.fast-glance')
+        glance = await pg.inner_text('.fast-glance')
+        check('14:00' in glance and '12:30' in glance, 'week summary shows the custom and default windows')
+        # An earlier step saved a calendar file under a different schedule, so the prompt is already (correctly) showing.
+        check(await pg.locator('#cal-stale').count() == 1, 'prompt shows when the saved file no longer matches the schedule')
+        async with pg.expect_download() as dl:
+            await pg.locator('button', has_text='Add 5 daily reminders').click()
+        ics = open(await (await dl.value).path(), encoding='utf-8').read()
+        check(await pg.locator('#cal-stale').count() == 0, 'prompt clears once the current schedule is saved')
+        check('eat2beat-fast-close-g2@' in ics and 'eat2beat-fast-close@' in ics, 'calendar file has a second event set for the custom day')
+        await pg.select_option('#ov-hours-6', '7')
+        await pg.wait_for_selector('#cal-stale')
+        check('delete the old Eat2Beat events' in await pg.inner_text('#cal-stale'), 'schedule change offers an updated calendar file')
+        async with pg.expect_download():
+            await pg.locator('#cal-stale button').click()
+        check(await pg.locator('#cal-stale').count() == 0, 'prompt clears after saving the new file')
+        await pg.select_option('#ov-start-6', '')
+        await pg.select_option('#ov-hours-6', '')
+        check(await pg.locator('.fast-glance').count() == 0, 'clearing the custom day removes the summary')
+        await pg.select_option('#fast-mode', 'off')
 
         # --- Language switch
         await pg.goto(BASE + '#more')

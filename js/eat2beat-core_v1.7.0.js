@@ -1,5 +1,5 @@
 /*!
- * eat2beat-core_v1.6.0.js — Eat2Beat Sickness pure logic (v1.6.0)
+ * eat2beat-core_v1.7.0.js — Eat2Beat Sickness pure logic (v1.7.0)
  * No DOM access. [v1.2.0] Now a factory: E2B_CORE_FACTORY(D) is called once the
  * dataset has been built from the on-demand JSON files, and by the Node tests.
  *
@@ -76,11 +76,12 @@
     // in hours, `weeks` = how many weeks the ease-in lasts before the target window applies.
     const RAMP_WEEKS_MIN = 2, RAMP_WEEKS_MAX = 4;
     function defaultRamp() { return { start: null, from: 12, weeks: 2 }; }
-    function defaultFast() { return { mode: 'off', start: '10:00', hours: 8, days: [0, 1, 2, 3, 4, 5, 6], ramp: defaultRamp() }; }
+    // [v1.7.0] `over`: optional per-weekday overrides { [0..6]: { start?: 'HH:MM', hours?: 6..12 } } on top of the default window.
+    function defaultFast() { return { mode: 'off', start: '10:00', hours: 8, days: [0, 1, 2, 3, 4, 5, 6], ramp: defaultRamp(), over: {} }; }
     function defaultProfile(name) { return { name: cleanText(name, 24) || 'Me', favorites: [], focus: [], family: [], log: {}, week: null, fast: defaultFast() }; }
     function defaultSettings() {
       // [v1.4.1] backup: last export date and an optional "remind me later" date (both YYYY-MM-DD or null).
-      return { lang: 'en', nudgeHour: 15, reminders: { enabled: false, times: Object.assign({}, DEFAULT_TIMES) }, backup: { last: null, snooze: null } };
+      return { lang: 'en', nudgeHour: 15, reminders: { enabled: false, times: Object.assign({}, DEFAULT_TIMES) }, backup: { last: null, snooze: null }, calSig: {} };
     }
     function defaultStore() {
       return {
@@ -165,6 +166,15 @@
         f.days = d;
       }
       if (f.mode !== 'off' && !f.days.length) f.mode = 'off'; // a schedule with no days is off
+      if (isObj(raw.over)) for (let d = 0; d <= 6; d++) { // [v1.7.0] only weekdays 0–6, only valid fields, nothing empty
+        const o = own(raw.over, d) ? raw.over[d] : null;
+        if (!isObj(o)) continue;
+        const e = {};
+        if (typeof o.start === 'string' && TIME_RE.test(o.start)) e.start = o.start;
+        const oh = Number(o.hours);
+        if (o.hours !== null && o.hours !== '' && Number.isInteger(oh) && oh >= FAST_HOURS_MIN && oh <= FAST_HOURS_MAX) e.hours = oh;
+        if (e.start || e.hours) f.over[d] = e;
+      }
       if (isObj(raw.ramp)) {
         const r = f.ramp;
         if (parseKey(raw.ramp.start)) r.start = raw.ramp.start;
@@ -189,6 +199,10 @@
         });
       }
       if (isObj(raw.backup)) ['last', 'snooze'].forEach(function (f) { if (parseKey(raw.backup[f])) s.backup[f] = raw.backup[f]; });
+      // [v1.7.0] calSig: profile id → fingerprint of the schedule in the last calendar file saved for it.
+      if (isObj(raw.calSig)) Object.keys(raw.calSig).slice(0, 16).forEach(function (id) {
+        if (PID_RE.test(id) && typeof raw.calSig[id] === 'string' && /^[A-Za-z0-9:|\-]{1,200}$/.test(raw.calSig[id])) s.calSig[id] = raw.calSig[id];
+      });
       return s;
     }
     function sanitizeShared(raw) {
@@ -520,10 +534,15 @@
       const d = parseKey(key);
       if (!d || !Array.isArray(fast.days) || fast.days.indexOf(d.getDay()) === -1) return null;
       const spec = FAST_SPEC[fast.mode];
-      let start = TIME_RE.test(fast.start) ? toMin(fast.start) : toMin(spec.def);
+      // [v1.7.0] A weekday override replaces the start and/or length for that weekday only.
+      const ov = isObj(fast.over) && own(fast.over, d.getDay()) && isObj(fast.over[d.getDay()]) ? fast.over[d.getDay()] : null;
+      const ovStart = ov && typeof ov.start === 'string' && TIME_RE.test(ov.start) ? ov.start : null;
+      const ovHours = ov && Number.isInteger(ov.hours) ? ov.hours : null;
+      let start = ovStart ? toMin(ovStart) : TIME_RE.test(fast.start) ? toMin(fast.start) : toMin(spec.def);
       start = Math.max(spec.min, Math.min(spec.max, start));
-      let hours = Number.isInteger(fast.hours) ? Math.max(FAST_HOURS_MIN, Math.min(FAST_HOURS_MAX, fast.hours)) : 8;
-      const ramp = rampFor(fast, key); // [v1.5.0] the planned (wider) window during an ease-in
+      let hours = ovHours !== null ? ovHours : Number.isInteger(fast.hours) ? fast.hours : 8;
+      hours = Math.max(FAST_HOURS_MIN, Math.min(FAST_HOURS_MAX, hours));
+      const ramp = ovHours !== null ? null : rampFor(fast, key); // [v1.5.0] ease-in; a day with its own length is exempt
       if (ramp) hours = ramp.hours;
       if (start + hours * 60 > LATEST_END) hours = Math.max(FAST_HOURS_MIN, Math.floor((LATEST_END - start) / 60));
       const end = Math.min(start + hours * 60, LATEST_END);
@@ -541,8 +560,18 @@
       return {
         mode: fast.mode, occasions: occ.slice(), skipped: OCC_IDS.filter(function (o) { return occ.indexOf(o) === -1; }),
         times: times, start: toHHMM(start), end: toHHMM(end), startMin: start, endMin: end,
-        hours: len / 60, fastHours: 24 - len / 60, ramp: ramp
+        hours: len / 60, fastHours: 24 - len / 60, ramp: ramp, custom: !!(ovStart || ovHours !== null)
       };
+    }
+    /**
+     * [v1.7.0] Calendar-relevant fingerprint of a schedule (mode + each weekday's target window, ramp ignored),
+     * e.g. 'lunch|1:12:30-20:30|…'. Used to tell when the exported calendar file is out of date.
+     */
+    function fastSig(fast) {
+      if (!fast || fast.mode === 'off' || !FAST_SPEC[fast.mode]) return 'off';
+      const nr = Object.assign({}, fast, { ramp: null }), parts = [fast.mode];
+      for (let d = 0; d < 7; d++) { const f = fastingFor(nr, addDays('2026-01-04', d)); parts.push(d + ':' + (f ? f.start + '-' + f.end : 'x')); } // 2026-01-04 is a Sunday
+      return parts.join('|');
     }
     /** Active occasions for a date (all five when not fasting). */
     function activeOccasions(fast, key) { const f = fastingFor(fast, key); return f ? f.occasions : OCC_IDS.slice(); }
@@ -571,7 +600,7 @@
      * Build/complete a 5x5x5 day: >=5 distinct foods covering all 5 systems,
      * every occasion filled. Greedy weighted set cover — O(F·k), F≈170.
      * opts: { favorites, focus, rand, avoidCautions, existing:day,
-     *         penalize:Set (v1.6.0 — foods already planned this week, for variety) }
+     *         penalize:Set (v1.7.0 — foods already planned this week, for variety) }
      * Returns only the suggested additions.
      */
     function planDay(opts) {
@@ -882,7 +911,7 @@
       const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
       const label = opts.labels || {};
       const body = icsEscape(cleanText(opts.body || 'Log a 5x5x5 food in Eat2Beat.', 200));
-      const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Eat2Beat Sickness//5x5x5 v1.6.0//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+      const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Eat2Beat Sickness//5x5x5 v1.7.0//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
       // [v1.3.0] Fasting: normal-day events recur only on non-fasting weekdays, and fasting-day events
       // (shifted times, skipped meals dropped, plus a "window closes" alarm) only on fasting weekdays.
       const fast = opts.fast && opts.fast.mode !== 'off' && FAST_SPEC[opts.fast.mode] ? opts.fast : null;
@@ -909,16 +938,31 @@
         });
       }
       if (fast && fastDays.length) {
-        event.days = fastDays;
-        const day = firstOn(fastDays);
+        // [v1.7.0] Weekdays with the same window share one set of events; each distinct window gets its own
+        // (first group keeps the original UIDs so re-importing updates rather than duplicates).
         // [v1.5.0] A recurring calendar rule can't change weekly, so the file uses the target window (no ramp).
-        const sched = fastingFor(Object.assign({}, fast, { ramp: null }), day);
-        sched.occasions.forEach(function (o) {
-          const name = icsEscape(cleanText(label[o] || o, 60));
-          event('eat2beat-fast-' + o, day, sched.times[o], '⏳ ' + name + ' — 5×5×5', name);
+        const nr = Object.assign({}, fast, { ramp: null });
+        const groups = [], bySig = {};
+        fastDays.slice().sort(function (x, y) { return x - y; }).forEach(function (d) {
+          const s = fastingFor(nr, addDays('2026-01-04', d)); // a date on that weekday
+          const sig = s.start + '-' + s.end;
+          if (!bySig[sig]) { bySig[sig] = { days: [] }; groups.push(bySig[sig]); }
+          bySig[sig].days.push(d);
         });
-        const closes = icsEscape(cleanText(label.windowCloses || 'Eating window closes', 60));
-        event('eat2beat-fast-close', day, sched.end, '⏳ ' + closes, closes);
+        // The biggest group (the everyday window) keeps the original UIDs; ties go to the earlier weekday.
+        groups.sort(function (a, b) { return b.days.length - a.days.length; }); // stable sort keeps weekday order on ties
+        groups.forEach(function (g, gi) {
+          event.days = g.days;
+          const day = firstOn(g.days);
+          const sched = fastingFor(nr, day);
+          const sfx = gi ? '-g' + (gi + 1) : '';
+          sched.occasions.forEach(function (o) {
+            const name = icsEscape(cleanText(label[o] || o, 60));
+            event('eat2beat-fast-' + o + sfx, day, sched.times[o], '⏳ ' + name + ' — 5×5×5', name);
+          });
+          const closes = icsEscape(cleanText(label.windowCloses || 'Eating window closes', 60));
+          event('eat2beat-fast-close' + sfx, day, sched.end, '⏳ ' + closes, closes);
+        });
       }
       lines.push('END:VCALENDAR');
       return lines.map(icsFold).join('\r\n') + '\r\n';
@@ -961,7 +1005,7 @@
       groceryGroups: groceryGroups, recipeSystems: recipeSystems, matchRecipes: matchRecipes,
       monthGrid: monthGrid, rangeStats: rangeStats, riskSummary: riskSummary,
       backupDue: backupDue, daysBetween: daysBetween, BACKUP_SNOOZE_DAYS: BACKUP_SNOOZE_DAYS, BACKUP_EVERY_DAYS: BACKUP_EVERY_DAYS,
-      fastDayStatus: fastDayStatus,
+      fastDayStatus: fastDayStatus, fastSig: fastSig,
       hasFood: hasFood, isComplete: isComplete, windowKept: windowKept, fastAdherence: fastAdherence, fluidStats: fluidStats, weeklySummary: weeklySummary, MAX_FLUID: MAX_FLUID, WATER_GOAL: WATER_GOAL,
       matchIngredients: matchIngredients, validBarcode: validBarcode, buildICS: buildICS,
       illnessesForFood: illnessesForFood, foodsForIllness: foodsForIllness
