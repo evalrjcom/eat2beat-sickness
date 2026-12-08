@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""e2e_v1.9.0.py — Eat2Beat Sickness v1.9.0 browser end-to-end checks.
+"""e2e_v1.10.0.py — Eat2Beat Sickness v1.10.0 browser end-to-end checks.
 
 Run:  python3 -m http.server 8765 &   (from the repo root)
-      python3 tests/e2e_v1.9.0.py [base_url]
+      python3 tests/e2e_v1.10.0.py [base_url]
 Needs: pip install playwright && playwright install chromium
 Open Food Facts is mocked with page.route, so no real network calls are made.
 """
@@ -10,7 +10,7 @@ import asyncio, json, sys
 from playwright.async_api import async_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
-VERSION = '1.9.0'
+VERSION = '1.10.0'
 fails = []
 
 def check(cond, msg):
@@ -392,6 +392,51 @@ async def main():
         check(await pg.evaluate('document.documentElement.lang') == 'zh-CN', 'html lang follows locale')
 
         check(not errs, 'no console/page errors ' + ('' if not errs else str(errs[:5])))
+        # --- [v1.10.0] Storage warning and unreadable-data recovery (fresh contexts so nothing else is disturbed)
+        ctx2 = await b.new_context(viewport={'width': 390, 'height': 844}, service_workers='block', accept_downloads=True)
+        p2 = await ctx2.new_page()
+        await p2.add_init_script("""(() => { const set = Storage.prototype.setItem;
+          Storage.prototype.setItem = function (k, v) { if (window.__failSave && k === 'e2b.v2') throw new DOMException('full', 'QuotaExceededError'); return set.call(this, k, v); }; })();""")
+        await p2.goto(BASE + '#more', wait_until='networkidle')
+        check(await p2.locator('#storage-warn').count() == 0, 'no storage warning while saving works')
+        await p2.evaluate("window.__failSave = true")
+        await p2.select_option('#fast-mode', 'lunch')
+        await p2.wait_for_selector('#storage-warn')
+        check('backup' in (await p2.inner_text('#storage-warn')).lower(), 'storage warning stays on screen and offers a backup')
+        await p2.evaluate("window.__failSave = false")
+        await p2.select_option('#fast-mode', 'off')
+        check(await p2.locator('#storage-warn').count() == 0, 'warning clears once saving works again')
+        await p2.evaluate("localStorage.setItem('e2b.v2', '{broken json')")
+        await p2.reload(wait_until='networkidle')
+        await p2.wait_for_selector('#recovery-card')
+        async with p2.expect_download() as dl:
+            await p2.click('#recovery-download')
+        check(open(await (await dl.value).path(), encoding='utf-8').read() == '{broken json', 'the unreadable copy downloads unchanged')
+        await p2.reload(wait_until='networkidle')
+        check(await p2.locator('#recovery-card').count() == 1, 'recovery card persists across reloads until dismissed')
+        await p2.click('#recovery-dismiss')
+        check(await p2.locator('#recovery-card').count() == 0 and await p2.evaluate("localStorage.getItem('e2b.v2.corrupt')") is None, 'dismissing removes the copy')
+        await ctx2.close()
+
+        # --- [v1.10.0] Heatmap numbers are readable in both colour schemes (computed styles, real browser)
+        def lin(v): return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+        def lum(c): return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
+        def parse(s):
+            nums = [float(x) for x in __import__('re').findall(r'[\d.]+', s.split('/')[0])]
+            return [n / 255 for n in nums[:3]] if s.startswith('rgb') else nums[:3]
+        for scheme in ('light', 'dark'):
+            c3 = await b.new_context(viewport={'width': 390, 'height': 844}, service_workers='block', color_scheme=scheme)
+            p3 = await c3.new_page()
+            await p3.goto(BASE + '#more', wait_until='networkidle')
+            await p3.wait_for_selector('.heatmap')
+            styles = await p3.evaluate("""() => [1, 2, 3, 4, 5].map((n) => { const b = document.createElement('button'); b.className = 'hm-cell l' + n;
+              document.querySelector('.heatmap').append(b); const s = getComputedStyle(b); const r = [s.color, s.backgroundColor]; b.remove(); return r; })""")
+            for n, (fg, bg) in enumerate(styles, 1):
+                a, d = lum(parse(fg)), lum(parse(bg))
+                ratio = (max(a, d) + .05) / (min(a, d) + .05)
+                check(ratio >= 4.5, f'{scheme}: heatmap level {n} number contrast {ratio:.2f}:1')
+            await c3.close()
+
         await b.close()
     print(f"\n{'ALL PASSED' if not fails else str(len(fails)) + ' FAILED'}")
     sys.exit(1 if fails else 0)

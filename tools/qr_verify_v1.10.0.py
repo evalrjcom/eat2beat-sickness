@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""qr_verify_v1.9.0.py — independent check of js/eat2beat-qr_v1.9.0.js (not part of CI).
+"""qr_verify_v1.10.0.py — independent check of js/eat2beat-qr_v1.10.0.js (not part of CI).
 Encodes strings of every length (all versions, both levels) plus UTF-8, renders each code and decodes it with OpenCV.
-Usage:  pip install opencv-python-headless numpy   &&   python3 tools/qr_verify_v1.9.0.py
+Usage:  pip install opencv-python-headless numpy   &&   python3 tools/qr_verify_v1.10.0.py
 Note: OpenCV's default QRCodeDetector is flaky even on codes from other generators, so the Aruco-based detector is used.
 """
 import json, subprocess, sys, pathlib
@@ -9,7 +9,7 @@ import cv2, numpy as np
 root = pathlib.Path(__file__).resolve().parent.parent
 js = r"""
 import { readFileSync } from 'node:fs'; import vm from 'node:vm';
-const ctx = vm.createContext({}); vm.runInContext(readFileSync('js/eat2beat-qr_v1.9.0.js','utf8'), ctx);
+const ctx = vm.createContext({}); vm.runInContext(readFileSync('js/eat2beat-qr_v1.10.0.js','utf8'), ctx);
 const a = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:/.#=_-', out = [];
 const texts = []; for (let n = 1; n <= 271; n++) { let s = ''; for (let i = 0; i < n; i++) s += a[(i * 7 + n * 3) % a.length]; texts.push(s); }
 texts.push('https://evalrjcom.github.io/eat2beat-sickness/#plan=p1.l.1230.8.0123456.0:-:7_3:1300:9_6:1400:-', 'héllo wörld ✓ 日本語 🍎');

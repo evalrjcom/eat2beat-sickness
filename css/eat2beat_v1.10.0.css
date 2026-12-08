@@ -1,4 +1,4 @@
-/* eat2beat_v1.9.0.css — Eat2Beat Sickness styles (v1.9.0). Mobile-first, light/dark, print. */
+/* eat2beat_v1.10.0.css — Eat2Beat Sickness styles (v1.10.0). Mobile-first, light/dark, print. */
 :root {
   --bg: #f5f7f4; --card: #ffffff; --ink: #18221c; --muted: #5d6b63; --line: #e2e8e3;
   --brand: #1f7a4d; --brand-ink: #ffffff; --brand-soft: #e3f3ea;
@@ -289,13 +289,15 @@ body:has(dialog[open]) { overflow: hidden; }
 .hm-cell { aspect-ratio: 1; min-height: 34px; border-radius: 8px; border: 1px solid transparent; font-size: .78rem; font-weight: 600; padding: 0; color: var(--ink); background: var(--line); }
 .hm-cell.blank { background: transparent; }
 /* fallback for engines without color-mix() (iOS < 16.2) */
-.hm-cell.l1, .hm-cell.l2 { background: var(--brand-soft); } .hm-cell.l3, .hm-cell.l4 { background: var(--M); color: #fff; }
+.hm-cell.l1, .hm-cell.l2 { background: var(--brand-soft); }
 .hm-cell.l1 { background: color-mix(in srgb, var(--brand) 18%, var(--card)); }
 .hm-cell.l2 { background: color-mix(in srgb, var(--brand) 34%, var(--card)); }
-.hm-cell.l3 { background: color-mix(in srgb, var(--brand) 52%, var(--card)); }
-.hm-cell.l4 { background: color-mix(in srgb, var(--brand) 72%, var(--card)); color: var(--brand-ink); }
+.hm-cell.l3 { background: color-mix(in srgb, var(--brand) 52%, var(--card)); color: var(--ink); } /* [v1.10.0] was white: 2.2:1 in light mode */
+.hm-cell.l4 { background: color-mix(in srgb, var(--brand) 72%, var(--card)); color: var(--ink); } /* [v1.10.0] was white: 3.1:1 in light mode */
+@media (prefers-color-scheme: dark) { .hm-cell.l4 { color: var(--brand-ink); } } 
 .hm-cell.l5 { background: var(--brand); color: var(--brand-ink); }
 .hm-cell.full { box-shadow: inset 0 0 0 2px #f2c14e; }
+@media (prefers-color-scheme: dark) { .hm-cell.full { box-shadow: inset 0 0 0 2px var(--brand-ink); } } /* [v1.10.0] gold on bright green was 1.4:1; the ring needs 3:1 */
 .hm-cell.now { border-color: var(--ink); }
 /* [v1.9.0] QR code sheet: always dark on white so it scans in dark mode too */
 .qr-box { text-align: center; }
@@ -309,7 +311,7 @@ body:has(dialog[open]) { overflow: hidden; }
 .hm-cell { position: relative; }
 .hm-cell.fk::after, .hm-cell.fm::after { position: absolute; right: 3px; bottom: 1px; font-size: .6rem; line-height: 1; font-weight: 800; }
 .hm-cell.fk::after { content: '✓'; }
-.hm-cell.fm::after { content: '✕'; opacity: .75; }
+.hm-cell.fm::after { content: '✕'; } /* [v1.10.0] full opacity: the faded glyph fell below contrast */
 .hm-cell:disabled { opacity: .35; cursor: default; }
 .legend { display: flex; align-items: center; gap: 4px; justify-content: flex-end; margin-top: 8px; }
 .hm-cell.mini { width: 14px; min-height: 14px; height: 14px; border-radius: 3px; display: inline-block; aspect-ratio: auto; }

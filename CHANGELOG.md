@@ -1,5 +1,22 @@
 # Changelog — Eat2Beat Sickness
 
+## v1.10.0 — 2026-12-08
+Audit and hardening release: accessibility and data safety. No new settings.
+
+### Fixed (accessibility)
+- **Heatmap day numbers were hard to read in light mode.** White numbers on the mid-green cells measured 2.2:1 and 3.1:1 (AA needs 4.5:1); they now use the normal text colour (7.5:1 and 5.3:1). Dark mode was already fine.
+- **The "complete day" gold ring was nearly invisible on the bright green in dark mode** (1.4:1, needs 3:1); it is now a dark ring there. A complete day is also announced in the cell's accessible name, so the ring is not the only cue.
+- The ✕ "window missed" glyph is no longer faded.
+
+### Added (data safety)
+- **A persistent warning when saving fails** (storage full or blocked). Before, a single toast appeared once and later entries were lost without any sign. The warning stays on Today and More and offers *Export backup*; it clears itself once saving works again.
+- **Recovery for unreadable saved data.** If the saved data can't be parsed, the app still starts fresh, but now says so and offers *Download the unreadable copy* (it may be partly readable) or *Delete the copy*. Before, the copy was kept in storage with no way to reach it.
+- Spanish and Chinese strings.
+
+### Tests
+- A CI-run contrast test parses the real CSS and checks the palette, heatmap numbers and the complete-day ring in both colour schemes; the e2e run repeats the heatmap check on computed styles in a real browser and covers the storage warning and the recovery card.
+
+
 ## v1.9.0 — 2026-12-08
 ### Added
 - **QR code for a shared schedule** (More → Fasting → ▦ *Show QR code*): someone next to you can scan it with their phone camera to open the same preview-and-confirm import as the link. Always drawn dark on white (so it scans in dark mode), with an accessible label, the week summary underneath and a *Share link* button.

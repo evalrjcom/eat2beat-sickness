@@ -1,7 +1,7 @@
 /*!
- * eat2beat-i18n_v1.9.0.js — Eat2Beat Sickness UI strings (v1.9.0)
+ * eat2beat-i18n_v1.10.0.js — Eat2Beat Sickness UI strings (v1.10.0)
  * [v1.2.0] New. English is built in; Spanish/Chinese UI strings and food/illness
- * translations live in data/i18n_<lang>_v1.9.0.json and are fetched on demand.
+ * translations live in data/i18n_<lang>_v1.10.0.json and are fetched on demand.
  * Lookup order: active locale → English → the key itself (never throws).
  * {name} placeholders are filled from a vars object; values are inserted as
  * text by the UI (textContent), so translations cannot inject markup.
@@ -196,6 +196,14 @@
     qrAlt: 'QR code containing the link to your fasting schedule',
     qrHint: 'Point a phone camera at the code to open the schedule. Like the link, it carries only the schedule, never your log.',
     qrTooLong: 'This schedule is too long for a QR code. Share the link instead.',
+    // [v1.10.0] Storage warning, unreadable-data recovery, complete-day label
+    storageWarnTitle: 'Changes aren\'t being saved',
+    storageWarnBody: 'Storage on this device is full or blocked, so new entries will be lost when you close the app. Download a backup now to keep them.',
+    corruptTitle: 'Saved data couldn\'t be read',
+    corruptBody: 'Eat2Beat started fresh because the data saved on this device was unreadable. A copy was kept and may be partly readable. Download it if you want to try to recover it.',
+    corruptDownload: 'Download the unreadable copy',
+    corruptDismiss: 'Delete the copy',
+    dayCompleteLabel: 'complete day',
     durHM: '{h} h {m} min',
     durM: '{m} min',
     version: 'Version'
