@@ -1,4 +1,4 @@
-# Eat2Beat Sickness v1.8.1 — User Guide
+# Eat2Beat Sickness v1.9.0 — User Guide
 
 ## 1. Install it on your phone
 Open the app's web address in your phone's browser.
@@ -98,6 +98,7 @@ The five coloured dots next to each food show which systems it supports.
   - With a fasting schedule, month cells on fasting days show ✓ when you kept your window and ✕ when you ate outside it or logged nothing, with a monthly total underneath. Today is judged once its window closes.
 - **⏳ Different times on certain days:** in the fasting card, open *Different times on certain days* to give a weekday its own first-meal time and/or window length (for example a later start on Saturday). Leave a field on *Default* to follow the main setting. After you've saved a calendar file once, any schedule change shows an **Update calendar file** button. Your calendar app can't change old events, so delete the old Eat2Beat ones first and then add the new file.
 - **🔗 Share my schedule:** at the bottom of the fasting card, share your schedule with a friend or partner. The link contains only the schedule (times, window length, days and any custom days), never your food log or name. When someone opens it, they see the schedule and choose **Use this schedule** or **Cancel**; nothing changes until they confirm. It keeps their own ramp-up.
+- **▦ Show QR code:** next to *Share my schedule*, shows the same link as a QR code. Someone beside you points their phone camera at it and gets the same preview, and nothing changes until they confirm. It is always dark on white, so it scans even if your phone is in dark mode.
 - **🩺 Report for your doctor:** a one-page summary of the last 30 or 90 days. It covers days logged, system coverage, most frequent foods, foods with cautions, and any family history and focus. Use **Print / save PDF** and choose *Save as PDF*, or **Download** to get an HTML file.
 - **⏰ Reminders:**
   - **Add 5 daily reminders to my calendar** downloads a calendar file. Open it and your phone's calendar alerts you at each meal time, even when the app is closed. **This is the reliable option.**

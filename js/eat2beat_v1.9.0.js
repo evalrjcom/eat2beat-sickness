@@ -1,5 +1,5 @@
 /*!
- * eat2beat_v1.8.1.js — Eat2Beat Sickness UI (v1.8.1)
+ * eat2beat_v1.9.0.js — Eat2Beat Sickness UI (v1.9.0)
  * Vanilla JS, no dependencies. All DOM is built with createElement/textContent
  * (no innerHTML), so the strict CSP in index.html holds.
  *
@@ -13,11 +13,11 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.8.1';
+  const VERSION = '1.9.0';
   const STORE_KEY = 'e2b.v2';          // [v1.2.0] household store (schema 2)
   const LEGACY_KEY = 'e2b.state';      // v1.x single-user state, migrated on first run
-  const DATA_FILES = { foods: 'data/foods_v1.8.1.json', recipes: 'data/recipes_v1.8.1.json' };
-  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.8.1.json'; };
+  const DATA_FILES = { foods: 'data/foods_v1.9.0.json', recipes: 'data/recipes_v1.9.0.json' };
+  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.9.0.json'; };
   const OFF_API = 'https://world.openfoodfacts.org/api/v2/product/';
   const I18N = window.E2B_I18N;
   const t = I18N.t;
@@ -762,7 +762,9 @@
           h('ul', { class: 'bullets small' }, prev.occasions.map(function (o) { return h('li', null, prev.times[o] + ' — ' + occName(o)); })),
           h('p', { class: 'muted small' }, t('fastSkips', { list: prev.skipped.map(occName).join(', ') }))) : null,
         h('p', { class: 'muted small' }, t('fastCalNote')),
-        h('button', { class: 'btn small', type: 'button', id: 'share-plan', onclick: shareSchedule }, '🔗 ' + t('sharePlan')) // [v1.8.0]
+        h('div', { class: 'chips' }, // [v1.8.0] share link, [v1.9.0] QR code
+          h('button', { class: 'btn small', type: 'button', id: 'share-plan', onclick: shareSchedule }, '🔗 ' + t('sharePlan')),
+          h('button', { class: 'btn small', type: 'button', id: 'show-qr', onclick: showScheduleQR }, '▦ ' + t('qrShow')))
       ] : null,
       h('p', { class: 'disclaimer small' }, '⚠︎ ' + t('fastCaution')));
   }
@@ -779,6 +781,27 @@
     const f = P().fast, tok = C.encodePlan(f);
     if (!tok) return;
     shareText(t('sharePlanText', { summary: planSummary(f) }) + '\n' + location.href.split('#')[0] + '#plan=' + tok, t('sharePlan'));
+  }
+  // [v1.9.0] Show the share link as a QR code (drawn as one SVG path; no libraries, no innerHTML).
+  function showScheduleQR() {
+    const f = P().fast, tok = C.encodePlan(f);
+    if (!tok || !window.E2B_QR) return;
+    const link = location.href.split('#')[0] + '#plan=' + tok;
+    const q = window.E2B_QR.encode(link);
+    if (!q) { toast(t('qrTooLong')); return; }
+    const NS = 'http://www.w3.org/2000/svg', quiet = 4, n = q.size + quiet * 2;
+    const el = function (name, attrs) { const e = document.createElementNS(NS, name); Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); }); return e; };
+    const svg = el('svg', { viewBox: '0 0 ' + n + ' ' + n, class: 'qr', role: 'img', 'aria-label': t('qrAlt'), 'shape-rendering': 'crispEdges' });
+    let d = '';
+    for (let y = 0; y < q.size; y++) for (let x = 0; x < q.size; x++) if (q.modules[y][x]) d += 'M' + (x + quiet) + ' ' + (y + quiet) + 'h1v1h-1z';
+    svg.appendChild(el('rect', { width: String(n), height: String(n), fill: '#fff' })); // always dark-on-white, whatever the theme
+    svg.appendChild(el('path', { d: d, fill: '#000' }));
+    openSheet(t('qrTitle'), h('div', { class: 'qr-box' }, svg,
+      h('p', { class: 'small fast-glance' }, '🗓 ' + planSummary(f)),
+      h('p', { class: 'muted small' }, t('qrHint')),
+      h('div', { class: 'chips' },
+        h('button', { class: 'btn', type: 'button', onclick: shareSchedule }, '🔗 ' + t('sharePlan')),
+        h('button', { class: 'btn primary', type: 'button', onclick: function () { closeSheet(); } }, t('done')))));
   }
   function openImport(fast) {
     const pr = P();

@@ -1,5 +1,16 @@
 # Changelog — Eat2Beat Sickness
 
+## v1.9.0 — 2026-12-08
+### Added
+- **QR code for a shared schedule** (More → Fasting → ▦ *Show QR code*): someone next to you can scan it with their phone camera to open the same preview-and-confirm import as the link. Always drawn dark on white (so it scans in dark mode), with an accessible label, the week summary underneath and a *Share link* button.
+- **`js/eat2beat-qr_v1.9.0.js`**: an in-repo, dependency-free QR encoder (byte mode, levels M/L, versions 1–10, up to 271 bytes; the real share link is a version-6 code). It is drawn as one SVG path built with DOM calls, so the strict CSP and the no-innerHTML rule are unchanged.
+- Spanish and Chinese strings.
+
+### Verification
+- Encoder output was decoded back to the exact text with OpenCV for strings of every length from 1 to 271 bytes plus UTF-8 (273/273); `tools/qr_verify_v1.9.0.py` repeats that check (not part of CI).
+- Unit tests pin four decoder-verified codes by hash and check structure: size, finder and timing patterns, the dark module, and the BCH-protected format and version info (both copies), plus capacity limits and bad input.
+
+
 ## v1.8.1 — 2026-12-08
 ### Fixed
 - **A sheet opened right after another closed could appear empty.** The dialog's `close` event is delivered as a queued task; if a new sheet had already been opened by then, the stale event cleared the new sheet's contents. The handler now ignores a `close` event while the dialog is open again. Found when the e2e check for shared-schedule links failed intermittently on CI; a regression check was added.

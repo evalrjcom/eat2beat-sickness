@@ -1,7 +1,7 @@
 /*!
- * eat2beat-i18n_v1.8.1.js — Eat2Beat Sickness UI strings (v1.8.1)
+ * eat2beat-i18n_v1.9.0.js — Eat2Beat Sickness UI strings (v1.9.0)
  * [v1.2.0] New. English is built in; Spanish/Chinese UI strings and food/illness
- * translations live in data/i18n_<lang>_v1.8.1.json and are fetched on demand.
+ * translations live in data/i18n_<lang>_v1.9.0.json and are fetched on demand.
  * Lookup order: active locale → English → the key itself (never throws).
  * {name} placeholders are filled from a vars object; values are inserted as
  * text by the UI (textContent), so translations cannot inject markup.
@@ -190,6 +190,12 @@
     importUse: 'Use this schedule',
     importDone: 'Schedule applied',
     importBad: 'That link isn\'t a valid Eat2Beat schedule.',
+    // [v1.9.0] QR code for a shared schedule
+    qrShow: 'Show QR code',
+    qrTitle: 'Scan to get this schedule',
+    qrAlt: 'QR code containing the link to your fasting schedule',
+    qrHint: 'Point a phone camera at the code to open the schedule. Like the link, it carries only the schedule, never your log.',
+    qrTooLong: 'This schedule is too long for a QR code. Share the link instead.',
     durHM: '{h} h {m} min',
     durM: '{m} min',
     version: 'Version'

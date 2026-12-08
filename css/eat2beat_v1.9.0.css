@@ -1,4 +1,4 @@
-/* eat2beat_v1.8.1.css — Eat2Beat Sickness styles (v1.8.1). Mobile-first, light/dark, print. */
+/* eat2beat_v1.9.0.css — Eat2Beat Sickness styles (v1.9.0). Mobile-first, light/dark, print. */
 :root {
   --bg: #f5f7f4; --card: #ffffff; --ink: #18221c; --muted: #5d6b63; --line: #e2e8e3;
   --brand: #1f7a4d; --brand-ink: #ffffff; --brand-soft: #e3f3ea;
@@ -297,6 +297,9 @@ body:has(dialog[open]) { overflow: hidden; }
 .hm-cell.l5 { background: var(--brand); color: var(--brand-ink); }
 .hm-cell.full { box-shadow: inset 0 0 0 2px #f2c14e; }
 .hm-cell.now { border-color: var(--ink); }
+/* [v1.9.0] QR code sheet: always dark on white so it scans in dark mode too */
+.qr-box { text-align: center; }
+.qr { display: block; width: min(80vw, 320px); height: auto; margin: .25rem auto 1rem; background: #fff; border-radius: 8px; }
 /* [v1.7.0] per-day windows */
 .fast-custom { margin: .5rem 0; }
 .fast-custom > summary { cursor: pointer; font-weight: 600; padding: .4rem 0; }
