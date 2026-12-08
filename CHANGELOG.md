@@ -1,5 +1,10 @@
 # Changelog — Eat2Beat Sickness
 
+## v1.8.1 — 2026-12-08
+### Fixed
+- **A sheet opened right after another closed could appear empty.** The dialog's `close` event is delivered as a queued task; if a new sheet had already been opened by then, the stale event cleared the new sheet's contents. The handler now ignores a `close` event while the dialog is open again. Found when the e2e check for shared-schedule links failed intermittently on CI; a regression check was added.
+
+
 ## v1.8.0 — 2026-12-08
 ### Added
 - **Share your fasting schedule by link** (More → Fasting → 🔗 *Share my schedule*): uses the phone's share sheet or copies the text. The link carries only the schedule (mode, start, window length, days and any per-day windows). It never contains your food log, name, favourites or ramp-up.
