@@ -1,4 +1,4 @@
-# Eat2Beat Sickness v1.4.1 — User Guide
+# Eat2Beat Sickness v1.5.0 — User Guide
 
 ## 1. Install it on your phone
 Open the app's web address in your phone's browser.
@@ -84,8 +84,9 @@ The five coloured dots next to each food show which systems it supports.
 - **⏳ Fasting schedule:** set per person.
   1. **Schedule:** *Off*, *Delayed breakfast* (the morning snack is skipped) or *Delayed lunch* (breakfast and the morning snack are skipped).
   2. **First meal at:** 08:00–12:00 for breakfast, 11:00–15:00 for lunch.
-  3. **Eating window:** 6–12 hours. The window always closes by 22:00, so your overnight fast is 12–18 hours.
-  4. **Fasting days:** tap days to switch them on or off, for example weekdays only.
+  3. **Eating window:** (this is your *target* window) 6–12 hours. The window always closes by 22:00, so your overnight fast is 12–18 hours.
+  4. **Ease in gradually (optional):** tick this to start with a wider window and tighten it one step a week until you reach your target. Pick the starting window and how many weeks (2–4). Example: start at 12 hours and ease in over 2 weeks to an 8-hour target: week 1 is 12 h, week 2 is 10 h, then 8 h. The card shows which week you are in. The calendar file uses your target window; in-app reminders follow the weekly steps.
+  5. **Fasting days:** tap days to switch them on or off, for example weekdays only.
 
   The preview lists your meal times. *Plan my day*, the week plan, in-app reminders and the calendar file all follow the schedule. Changing the schedule only affects today and later; past days keep their result.
 
