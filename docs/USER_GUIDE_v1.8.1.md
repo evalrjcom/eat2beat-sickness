@@ -1,4 +1,4 @@
-# Eat2Beat Sickness v1.8.0 — User Guide
+# Eat2Beat Sickness v1.8.1 — User Guide
 
 ## 1. Install it on your phone
 Open the app's web address in your phone's browser.

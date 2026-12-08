@@ -1,5 +1,5 @@
 /*!
- * eat2beat_v1.8.0.js — Eat2Beat Sickness UI (v1.8.0)
+ * eat2beat_v1.8.1.js — Eat2Beat Sickness UI (v1.8.1)
  * Vanilla JS, no dependencies. All DOM is built with createElement/textContent
  * (no innerHTML), so the strict CSP in index.html holds.
  *
@@ -13,11 +13,11 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.8.0';
+  const VERSION = '1.8.1';
   const STORE_KEY = 'e2b.v2';          // [v1.2.0] household store (schema 2)
   const LEGACY_KEY = 'e2b.state';      // v1.x single-user state, migrated on first run
-  const DATA_FILES = { foods: 'data/foods_v1.8.0.json', recipes: 'data/recipes_v1.8.0.json' };
-  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.8.0.json'; };
+  const DATA_FILES = { foods: 'data/foods_v1.8.1.json', recipes: 'data/recipes_v1.8.1.json' };
+  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.8.1.json'; };
   const OFF_API = 'https://world.openfoodfacts.org/api/v2/product/';
   const I18N = window.E2B_I18N;
   const t = I18N.t;
@@ -271,7 +271,10 @@
     if (cb) cb();
     runAfterClose();
   }
-  sheet.addEventListener('close', onDialogClosed);
+  // [v1.8.1] The dialog's 'close' event is queued as a task. If a new sheet was opened before it fired, the dialog is open again
+  // and the event belongs to the previous sheet — running the cleanup would wipe the new sheet's body (seen when a link-opened
+  // sheet appeared right after another closed). finishClose() already ran the cleanup synchronously for the old one.
+  sheet.addEventListener('close', function () { if (!sheet.open) onDialogClosed(); });
   sheet.addEventListener('cancel', function (e) { e.preventDefault(); closeSheet(); });
   sheet.addEventListener('click', function (e) { if (e.target === sheet) closeSheet(); });
   $('#sheet-close').addEventListener('click', function () { closeSheet(); });

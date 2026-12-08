@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""e2e_v1.8.0.py — Eat2Beat Sickness v1.8.0 browser end-to-end checks.
+"""e2e_v1.8.1.py — Eat2Beat Sickness v1.8.1 browser end-to-end checks.
 
 Run:  python3 -m http.server 8765 &   (from the repo root)
-      python3 tests/e2e_v1.8.0.py [base_url]
+      python3 tests/e2e_v1.8.1.py [base_url]
 Needs: pip install playwright && playwright install chromium
 Open Food Facts is mocked with page.route, so no real network calls are made.
 """
@@ -10,7 +10,7 @@ import asyncio, json, sys
 from playwright.async_api import async_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
-VERSION = '1.8.0'
+VERSION = '1.8.1'
 fails = []
 
 def check(cond, msg):
@@ -347,6 +347,15 @@ async def main():
         check(await pg.locator('#import-use').count() == 0, 'invalid link opens no import sheet')
         await pg.goto(BASE + '#more')
         await pg.select_option('#fast-mode', 'off')
+
+        # --- [v1.8.1] A late dialog 'close' event must not wipe a sheet that was opened after the previous one closed
+        await pg.goto(BASE + '#plan=p1.l.1230.8.1234560')
+        await pg.wait_for_selector('#import-use')
+        await pg.evaluate("document.getElementById('sheet').dispatchEvent(new Event('close'))")  # what the queued event looks like
+        await pg.wait_for_timeout(100)
+        check(await pg.locator('#import-use').count() == 1, 'stale close event leaves the open sheet intact')
+        await pg.locator('#sheet button', has_text='Cancel').click()
+        await pg.wait_for_selector('#sheet', state='hidden')
 
         # --- Language switch
         await pg.goto(BASE + '#more')
