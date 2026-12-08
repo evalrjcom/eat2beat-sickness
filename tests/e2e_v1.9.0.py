@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""e2e_v1.8.1.py — Eat2Beat Sickness v1.8.1 browser end-to-end checks.
+"""e2e_v1.9.0.py — Eat2Beat Sickness v1.9.0 browser end-to-end checks.
 
 Run:  python3 -m http.server 8765 &   (from the repo root)
-      python3 tests/e2e_v1.8.1.py [base_url]
+      python3 tests/e2e_v1.9.0.py [base_url]
 Needs: pip install playwright && playwright install chromium
 Open Food Facts is mocked with page.route, so no real network calls are made.
 """
@@ -10,7 +10,7 @@ import asyncio, json, sys
 from playwright.async_api import async_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
-VERSION = '1.8.1'
+VERSION = '1.9.0'
 fails = []
 
 def check(cond, msg):
@@ -356,6 +356,23 @@ async def main():
         check(await pg.locator('#import-use').count() == 1, 'stale close event leaves the open sheet intact')
         await pg.locator('#sheet button', has_text='Cancel').click()
         await pg.wait_for_selector('#sheet', state='hidden')
+
+        # --- [v1.9.0] QR code for the shared schedule
+        await pg.goto(BASE + '#more')
+        await pg.select_option('#fast-mode', 'lunch')
+        await pg.click('#show-qr')
+        await pg.wait_for_selector('svg.qr')
+        vb = (await pg.get_attribute('svg.qr', 'viewBox')).split()
+        n = int(vb[2])
+        check(vb[0] == '0' and (n - 8 - 17) % 4 == 0 and 21 <= n - 8 <= 57, 'QR viewBox is a valid version size plus quiet zone')
+        d = await pg.get_attribute('svg.qr path', 'd')
+        check(d.startswith('M') and d.count('M') > 200, 'QR path has module data')
+        check(await pg.get_attribute('svg.qr', 'aria-label') is not None and 'QR code' in await pg.get_attribute('svg.qr', 'aria-label'), 'QR has an accessible name')
+        check(await pg.evaluate("getComputedStyle(document.querySelector('svg.qr')).backgroundColor") != '', 'QR rendered')
+        await pg.locator('#sheet button', has_text='Done').click()
+        await pg.wait_for_selector('#sheet', state='hidden')
+        await pg.select_option('#fast-mode', 'off')
+        check(await pg.locator('#show-qr').count() == 0, 'QR button only while a schedule is set')
 
         # --- Language switch
         await pg.goto(BASE + '#more')

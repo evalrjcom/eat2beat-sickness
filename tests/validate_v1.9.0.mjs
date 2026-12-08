@@ -1,5 +1,5 @@
-// validate_v1.8.1.mjs — Eat2Beat Sickness v1.8.1 test suite.
-// Run: node tests/validate_v1.8.1.mjs   (Node 18+, no dependencies)
+// validate_v1.9.0.mjs — Eat2Beat Sickness v1.9.0 test suite.
+// Run: node tests/validate_v1.9.0.mjs   (Node 18+, no dependencies)
 // [v1.2.0] Loads the data/core factories with the on-demand JSON files, and covers
 // the new features: store migration, variety, nudges, week plans, grocery, recipes,
 // insights, risk summaries, label matching, calendar export and i18n coverage.
@@ -9,12 +9,12 @@ import { dirname, join } from 'node:path';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
-const VERSION = '1.8.1';
+const VERSION = '1.9.0';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => readFileSync(join(root, f), 'utf8');
 const json = (f) => JSON.parse(read(f));
 const ctx = vm.createContext({});
-for (const f of [`js/eat2beat-i18n_v${VERSION}.js`, `js/eat2beat-data_v${VERSION}.js`, `js/eat2beat-core_v${VERSION}.js`]) {
+for (const f of [`js/eat2beat-i18n_v${VERSION}.js`, `js/eat2beat-data_v${VERSION}.js`, `js/eat2beat-core_v${VERSION}.js`, `js/eat2beat-qr_v${VERSION}.js`]) {
   vm.runInContext(read(f), ctx, { filename: f });
 }
 const FOODS = json(`data/foods_v${VERSION}.json`), RECIPES = json(`data/recipes_v${VERSION}.json`);
@@ -408,7 +408,7 @@ test('fasting: calendar export splits weekdays and shifts times', () => {
   assert.equal((off.match(/RRULE:FREQ=DAILY/g) || []).length, 5, 'no schedule → v1.2 behaviour');
 });
 
-test('v1.8.1: fast.days is capped before de-dup; hostile fast values never throw', () => {
+test('v1.9.0: fast.days is capped before de-dup; hostile fast values never throw', () => {
   const big = Array.from({ length: 200000 }, (_, i) => i % 7);
   const t0 = Date.now();
   assert.ok(C.sanitizeFast({ mode: 'lunch', days: big }).days.length <= 7);
@@ -424,7 +424,7 @@ test('v1.8.1: fast.days is capped before de-dup; hostile fast values never throw
 // ---------- [v1.4.0] Window streak, water & tea, weekly summary ----------
 const dayKey = (n) => C.addDays('2026-12-09', -n); // 2026-12-09 is a Wednesday
 const eaten = (extra = {}) => ({ b: ['blueberries'], s1: [], l: ['salmon', 'walnuts'], s2: ['dark-chocolate'], d: ['broccoli'], ...extra });
-test('v1.8.1: sanitising water/tea/out; water-only days survive', () => {
+test('v1.9.0: sanitising water/tea/out; water-only days survive', () => {
   const st = C.sanitizeStore({ schema: 2, active: 'p1', order: ['p1'], profiles: { p1: { name: 'A', log: {
     '2026-12-01': { water: 5, tea: 2 }, '2026-12-02': { water: 999, b: ['blueberries'], out: 1 }, '2026-12-03': { water: -3, tea: 1.5, out: 1 },
     '2026-12-04': { b: ['blueberries'], out: 'yes', water: '4' } } } } });
@@ -436,7 +436,7 @@ test('v1.8.1: sanitising water/tea/out; water-only days survive', () => {
   assert.equal(C.scoreDay(L['2026-12-01']).foods, 0);
   assert.equal(C.streak({ '2026-12-01': L['2026-12-01'] }, '2026-12-01'), 0);
 });
-test('v1.8.1: fasting window streak skips non-fasting days, breaks on misses and marks', () => {
+test('v1.9.0: fasting window streak skips non-fasting days, breaks on misses and marks', () => {
   // 2026-12-09 is a Wednesday. Schedule Mon–Fri; kept (food logged) on Tue, Mon, Sun, Thu, Wed(-7); Fri is missing.
   const fast = { mode: 'lunch', start: '12:30', hours: 8, days: [1, 2, 3, 4, 5] };
   const log = {};
@@ -455,7 +455,7 @@ test('v1.8.1: fasting window streak skips non-fasting days, breaks on misses and
   deq(C.fastAdherence({ mode: 'off', start: '10:00', hours: 8, days: [1] }, log, dayKey(0), true), { streak: 0, scheduled7: 0, kept7: 0 });
   assert.equal(C.windowKept(null), false);
 });
-test('v1.8.1: fluidStats and weeklySummary', () => {
+test('v1.9.0: fluidStats and weeklySummary', () => {
   const full = () => JSON.parse(JSON.stringify(FULL));
   const log = {}; for (let n = 0; n < 7; n++) log[dayKey(n)] = full();
   log[dayKey(0)].water = 8; log[dayKey(1)].water = 4; log[dayKey(1)].tea = 1;
@@ -485,7 +485,7 @@ test('v1.8.1: fluidStats and weeklySummary', () => {
 });
 
 // ---------- [v1.4.1] Hot-path predicates, backup reminder ----------
-test('v1.8.1: isComplete/hasFood match scoreDay; streak and fastAdherence match a reference walk', () => {
+test('v1.9.0: isComplete/hasFood match scoreDay; streak and fastAdherence match a reference walk', () => {
   const rand = lcg(11), ids = D.FOODS.map((f) => f.id).concat(['nope', '__proto__', '']);
   const pickN = (n) => Array.from({ length: n }, () => ids[Math.floor(rand() * ids.length)]);
   const mk = () => { const d = {}; for (const o of C.OCC_IDS) d[o] = rand() < 0.4 ? [] : pickN(1 + Math.floor(rand() * 3)); if (rand() < 0.3) d.need = [3, 4, 5, 1, 'x', 4.5][Math.floor(rand() * 6)]; if (rand() < 0.2) d.out = 1; return d; };
@@ -523,7 +523,7 @@ test('v1.8.1: isComplete/hasFood match scoreDay; streak and fastAdherence match 
   assert.equal(C.streak({}, 'garbage'), 0);
   assert.equal(C.bestStreak({ '2026-12-01': FULL, '2026-12-02': FULL, '2026-12-04': FULL }), 2);
 });
-test('v1.8.1: backup reminder sanitising and due logic', () => {
+test('v1.9.0: backup reminder sanitising and due logic', () => {
   const mkStore = (nDays, backup) => {
     const log = {}; for (let n = 0; n < nDays; n++) log[C.addDays('2026-12-09', -n)] = { b: ['blueberries'], s1: [], l: [], s2: [], d: [] };
     return C.sanitizeStore({ schema: 2, active: 'p1', order: ['p1'], profiles: { p1: { name: 'A', log } }, settings: { backup } });
@@ -544,7 +544,7 @@ test('v1.8.1: backup reminder sanitising and due logic', () => {
 });
 
 // ---------- [v1.5.0] Ramp-up ----------
-test('v1.8.1: ramp-up steps down weekly to the target, and only inside its range', () => {
+test('v1.9.0: ramp-up steps down weekly to the target, and only inside its range', () => {
   const base = { mode: 'breakfast', start: '10:00', hours: 8, days: [0, 1, 2, 3, 4, 5, 6] };
   const ramp = (r) => ({ ...base, ramp: { start: '2026-12-07', from: 12, weeks: 2, ...r } });
   const at = (f, n) => C.rampFor(f, C.addDays('2026-12-07', n));
@@ -580,7 +580,7 @@ test('v1.8.1: ramp-up steps down weekly to the target, and only inside its range
 });
 
 // ---------- [v1.6.0] Fasting overlay on the month grid ----------
-test('v1.8.1: monthGrid marks kept/missed fasting days and respects bounds', () => {
+test('v1.9.0: monthGrid marks kept/missed fasting days and respects bounds', () => {
   const fast = { mode: 'lunch', start: '12:30', hours: 8, days: [1, 2, 3, 4, 5], ramp: C.defaultRamp() }; // Mon–Fri
   // November 2026 (month 10). Today = Wed 2026-11-18; first logged day = Mon 2026-11-02.
   const log = {};
@@ -608,7 +608,7 @@ test('v1.8.1: monthGrid marks kept/missed fasting days and respects bounds', () 
 });
 
 // ---------- [v1.7.0] Per-day windows ----------
-test('v1.8.1: sanitizeFast keeps only valid per-weekday overrides', () => {
+test('v1.9.0: sanitizeFast keeps only valid per-weekday overrides', () => {
   const f = C.sanitizeFast({ mode: 'lunch', start: '12:30', hours: 8, days: [0, 1, 2, 3, 4, 5, 6],
     over: { 6: { start: '13:00', hours: 9 }, 0: { start: 'bad', hours: 99 }, 3: { hours: '7' }, 9: { start: '12:00' }, 2: 'x', 4: { start: '11:30', hours: null }, 5: {} } });
   deq(f.over, { 6: { start: '13:00', hours: 9 }, 3: { hours: 7 }, 4: { start: '11:30' } });
@@ -616,7 +616,7 @@ test('v1.8.1: sanitizeFast keeps only valid per-weekday overrides', () => {
   deq(C.sanitizeFast(null).over, {});
   deq(C.sanitizeFast({ mode: 'lunch', days: [1], over: { __proto__: { 1: { hours: 7 } } } }).over, {}, 'inherited keys ignored');
 });
-test('v1.8.1: fastingFor honours weekday overrides, clamps them and exempts them from the ramp', () => {
+test('v1.9.0: fastingFor honours weekday overrides, clamps them and exempts them from the ramp', () => {
   const fast = C.sanitizeFast({ mode: 'lunch', start: '12:00', hours: 8, days: [1, 2, 3, 4, 5, 6, 0],
     over: { 6: { start: '14:00' }, 0: { start: '14:30', hours: 12 }, 3: { hours: 6 } },
     ramp: { start: '2026-11-02', from: 12, weeks: 2 } });
@@ -638,7 +638,7 @@ test('v1.8.1: fastingFor honours weekday overrides, clamps them and exempts them
     deq(ts, ts.slice().sort()); assert.ok(x.endMin <= 22 * 60 && ts[0] >= x.start);
   }
 });
-test('v1.8.1: fastSig tracks calendar-relevant changes only', () => {
+test('v1.9.0: fastSig tracks calendar-relevant changes only', () => {
   const base = { mode: 'lunch', start: '12:30', hours: 8, days: [1, 2, 3, 4, 5], ramp: C.defaultRamp(), over: {} };
   const s0 = C.fastSig(base);
   assert.equal(C.fastSig(C.defaultFast()), 'off');
@@ -648,7 +648,7 @@ test('v1.8.1: fastSig tracks calendar-relevant changes only', () => {
   assert.equal(C.fastSig({ ...base, over: { 6: { start: '13:00' } } }), s0, 'override on a non-fasting day changes nothing');
   assert.match(s0, /^[A-Za-z0-9:|\-]{1,200}$/);
 });
-test('v1.8.1: buildICS emits one event set per distinct window, original UIDs kept', () => {
+test('v1.9.0: buildICS emits one event set per distinct window, original UIDs kept', () => {
   const fast = C.sanitizeFast({ mode: 'lunch', start: '12:30', hours: 8, days: [1, 2, 3, 4, 5, 6, 0], over: { 6: { start: '14:00' }, 0: { start: '14:00' } } });
   const ics = C.buildICS({ now: new Date(2026, 10, 4, 9, 0), fast, labels: {} });
   const ev = ics.split('BEGIN:VEVENT').slice(1).map((e) => ({ uid: /UID:(.*)@/.exec(e)[1], rr: /RRULE:(.*)/.exec(e)[1].trim(), dt: /DTSTART:(\d{8})T(\d{4})/.exec(e) }));
@@ -665,7 +665,7 @@ test('v1.8.1: buildICS emits one event set per distinct window, original UIDs ke
   const plain = C.buildICS({ now: new Date(2026, 10, 4), fast: C.sanitizeFast({ mode: 'lunch', days: [1, 2, 3, 4, 5, 6, 0] }) });
   assert.ok(!plain.includes('-g2'));
 });
-test('v1.8.1: settings.calSig is validated per profile', () => {
+test('v1.9.0: settings.calSig is validated per profile', () => {
   const s = C.sanitizeStore({ schema: 2, active: 'p1', order: ['p1'], profiles: { p1: { name: 'Me' } }, shared: {},
     settings: { calSig: { p1: 'lunch|1:12:30-20:30', pbad: '<script>', 'x y': 'off', p2: 5 } } });
   deq(s.settings.calSig, { p1: 'lunch|1:12:30-20:30' });
@@ -673,7 +673,7 @@ test('v1.8.1: settings.calSig is validated per profile', () => {
 });
 
 // ---------- [v1.8.0] Share a schedule ----------
-test('v1.8.1: encodePlan/decodePlan round-trip and carry no ramp or personal data', () => {
+test('v1.9.0: encodePlan/decodePlan round-trip and carry no ramp or personal data', () => {
   const fast = C.sanitizeFast({ mode: 'lunch', start: '12:30', hours: 8, days: [1, 2, 3, 4, 5, 6, 0], over: { 6: { start: '14:00' }, 0: { hours: 7 }, 3: { start: '13:00', hours: 9 } },
     ramp: { start: '2026-11-02', from: 12, weeks: 3 } });
   const tok = C.encodePlan(fast);
@@ -686,7 +686,7 @@ test('v1.8.1: encodePlan/decodePlan round-trip and carry no ramp or personal dat
   // Overrides on days that are not fasting days are not shared.
   assert.equal(C.encodePlan(C.sanitizeFast({ mode: 'lunch', start: '12:30', days: [1], over: { 6: { start: '13:00' } } })), 'p1.l.1230.8.1');
 });
-test('v1.8.1: decodePlan rejects malformed, out-of-range and hostile tokens', () => {
+test('v1.9.0: decodePlan rejects malformed, out-of-range and hostile tokens', () => {
   const bad = ['', 'p1', 'p2.l.1230.8.1', 'p1.x.1230.8.1', 'p1.l.1260.8.1', 'p1.l.2530.8.1', 'p1.l.1230.5.1', 'p1.l.1230.13.1', 'p1.l.1230.8.', 'p1.l.1230.8.11',
     'p1.l.1230.8.7', 'p1.l.1230.8.1.6:1400:-_6:1500:-', 'p1.l.1230.8.1.6:2500:-', 'p1.l.1230.8.1.6:1400:99', 'p1.l.1230.8.1.7:1400:-', 'p1.l.1230.8.1.6:-:-',
     'p1.l.1230.8.1<script>', '<img src=x onerror=alert(1)>', 'p1.l.1230.8.1\n', ' p1.l.1230.8.1', 'p1.l.1230.8.1.6:1400:-.extra', '__proto__', 'p1.l.1230.8.' + '1'.repeat(200),
@@ -695,7 +695,7 @@ test('v1.8.1: decodePlan rejects malformed, out-of-range and hostile tokens', ()
   assert.ok(C.decodePlan('p1.l.1230.8.1'), 'minimal valid token');
   assert.ok(C.decodePlan('p1.b.0800.12.0123456.0:0800:6_6:-:12'));
 });
-test('v1.8.1: decodePlan output is always a sanitised, usable schedule (fuzz)', () => {
+test('v1.9.0: decodePlan output is always a sanitised, usable schedule (fuzz)', () => {
   const r = lcg(8);
   for (let n = 0; n < 400; n++) {
     const days = [...new Set(Array.from({ length: 1 + Math.floor(r() * 7) }, () => Math.floor(r() * 7)))];
@@ -708,6 +708,64 @@ test('v1.8.1: decodePlan output is always a sanitised, usable schedule (fuzz)', 
     assert.equal(C.encodePlan(g), tok, 'stable');
     for (let d = 0; d < 7; d++) { const x = C.fastingFor(g, C.addDays('2026-01-04', d)); if (x) assert.ok(x.endMin <= 22 * 60 && x.startMin < x.endMin); }
   }
+});
+
+// ---------- [v1.9.0] QR code encoder ----------
+// The fixtures were decoded back to their text with OpenCV (tools/qr_verify_v1.9.0.py) before being pinned here.
+import { createHash } from 'node:crypto';
+const Q = ctx.E2B_QR;
+const hashOf = (q) => createHash('sha256').update(q.modules.map((r) => r.map((b) => (b ? 1 : 0)).join('')).join('\n')).digest('hex').slice(0, 16);
+test('v1.9.0: QR output is pinned for known inputs (decoder-verified)', () => {
+  const cases = [
+    ['p1.l.1230.8.1', 1, 'M', 0, '1eb3fa022a899c14'],
+    ['https://evalrjcom.github.io/eat2beat-sickness/#plan=p1.l.1230.8.0123456.0:-:7_3:1300:9_6:1400:-', 6, 'M', 6, 'e7d13bc48c8d3957'],
+    ['héllo wörld ✓ 日本語 🍎', 3, 'M', 3, '7b91fe19e557e3b9'],
+    ['a'.repeat(213), 10, 'M', 1, '15c53ebe74e54b2f']
+  ];
+  for (const [text, ver, ecl, mask, h] of cases) {
+    const q = Q.encode(text);
+    assert.deepEqual([q.version, q.ecl, q.mask, hashOf(q)], [ver, ecl, mask, h], text.slice(0, 20));
+  }
+  assert.equal(hashOf(Q.encode('p1.l.1230.8.1')), hashOf(Q.encode('p1.l.1230.8.1')), 'deterministic');
+});
+test('v1.9.0: QR structure — finders, timing, dark module, format and version info', () => {
+  for (const n of [1, 20, 60, 100, 150, 200, 260]) {
+    const q = Q.encode('z'.repeat(n)), m = q.modules, size = q.size;
+    assert.equal(size, 17 + 4 * q.version); assert.equal(m.length, size); assert.ok(m.every((r) => r.length === size));
+    for (const [ox, oy] of [[0, 0], [size - 7, 0], [0, size - 7]]) for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) {
+      const d = Math.max(Math.abs(x - 3), Math.abs(y - 3));
+      assert.equal(m[oy + y][ox + x], d !== 2, `finder ${ox},${oy} @${x},${y}`);
+    }
+    for (let i = 8; i < size - 8; i++) { assert.equal(m[6][i], i % 2 === 0); assert.equal(m[i][6], i % 2 === 0); }
+    assert.equal(m[size - 8][8], true, 'dark module');
+    // Format info: both copies equal, a valid BCH(15,5) codeword, and matching the level/mask we report.
+    const copy1 = [], copy2 = [];
+    for (let i = 0; i <= 5; i++) copy1.push(m[i][8]); copy1.push(m[7][8], m[8][8], m[8][7]); for (let i = 9; i < 15; i++) copy1.push(m[8][14 - i]);
+    for (let i = 0; i < 8; i++) copy2.push(m[8][size - 1 - i]); for (let i = 8; i < 15; i++) copy2.push(m[size - 15 + i][8]);
+    assert.deepEqual(copy1, copy2, 'format copies agree');
+    const raw = copy1.reduce((a, b, i) => a | ((b ? 1 : 0) << i), 0) ^ 0x5412;
+    const fdata = raw >>> 10; // 5 data bits: level (2) + mask (3)
+    assert.equal(fdata & 7, q.mask); assert.equal(fdata >>> 3, q.ecl === 'M' ? 0 : 1);
+    let r = raw >>> 10; for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537);
+    assert.equal(r & 0x3ff, raw & 0x3ff, 'format BCH');
+    if (q.version >= 7) { // version info: two copies of an (18,6) BCH codeword
+      let a = 0, b = 0;
+      for (let i = 0; i < 18; i++) { a |= (m[Math.floor(i / 3)][size - 11 + (i % 3)] ? 1 : 0) << i; b |= (m[size - 11 + (i % 3)][Math.floor(i / 3)] ? 1 : 0) << i; }
+      assert.equal(a, b); assert.equal(a >>> 12, q.version);
+      let v = q.version; for (let i = 0; i < 12; i++) v = (v << 1) ^ ((v >>> 11) * 0x1f25);
+      assert.equal(a & 0xfff, v & 0xfff, 'version BCH');
+    }
+  }
+});
+test('v1.9.0: QR capacity — every length encodes, versions never shrink, over-long and bad input give null', () => {
+  const last = { M: 0, L: 0 }; // version grows with length within a level (L takes over past 213 bytes, at a smaller version)
+  for (let n = 1; n <= 271; n++) { const q = Q.encode('k'.repeat(n)); assert.ok(q, 'len ' + n); assert.ok(q.version >= last[q.ecl], 'len ' + n); last[q.ecl] = q.version; }
+  assert.equal(Q.encode('k'.repeat(272)), null);
+  assert.equal(Q.encode('é'.repeat(135)).ecl, 'L', '270 UTF-8 bytes needs level L');
+  assert.equal(Q.encode('é'.repeat(136)), null, '272 UTF-8 bytes is too long (counted in bytes, not characters)');
+  for (const bad of ['', null, undefined, 5, {}, []]) assert.equal(Q.encode(bad), null);
+  assert.equal(Q.encode('k'.repeat(213)).ecl, 'M'); assert.equal(Q.encode('k'.repeat(214)).ecl, 'L');
+  assert.equal(Q.MAX_VERSION, 10);
 });
 
 console.log(`\n${passed} passed, ${failed} failed — ${D.FOODS.length} foods, ${D.ILLNESSES.length} illnesses, ${D.RECIPES.length} recipes.`);
