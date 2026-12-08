@@ -1,5 +1,5 @@
 /*!
- * eat2beat-core_v1.9.0.js — Eat2Beat Sickness pure logic (v1.9.0)
+ * eat2beat-core_v1.10.0.js — Eat2Beat Sickness pure logic (v1.10.0)
  * No DOM access. [v1.2.0] Now a factory: E2B_CORE_FACTORY(D) is called once the
  * dataset has been built from the on-demand JSON files, and by the Node tests.
  *
@@ -944,7 +944,7 @@
       const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
       const label = opts.labels || {};
       const body = icsEscape(cleanText(opts.body || 'Log a 5x5x5 food in Eat2Beat.', 200));
-      const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Eat2Beat Sickness//5x5x5 v1.9.0//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+      const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Eat2Beat Sickness//5x5x5 v1.10.0//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
       // [v1.3.0] Fasting: normal-day events recur only on non-fasting weekdays, and fasting-day events
       // (shifted times, skipped meals dropped, plus a "window closes" alarm) only on fasting weekdays.
       const fast = opts.fast && opts.fast.mode !== 'off' && FAST_SPEC[opts.fast.mode] ? opts.fast : null;

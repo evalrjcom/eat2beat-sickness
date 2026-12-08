@@ -1,6 +1,6 @@
 /*!
- * eat2beat-qr_v1.9.0.js — Eat2Beat Sickness QR code encoder (v1.9.0)
- * [v1.9.0] Small, dependency-free QR Code (Model 2) generator so a shared schedule can be scanned instead of sent.
+ * eat2beat-qr_v1.10.0.js — Eat2Beat Sickness QR code encoder (v1.10.0)
+ * [v1.10.0] Small, dependency-free QR Code (Model 2) generator so a shared schedule can be scanned instead of sent.
  * Byte mode only, error-correction levels L and M, versions 1–10 (up to 213 bytes at L). No DOM access.
  *
  *   E2B_QR.encode(text)  → { size, version, ecl, mask, modules: boolean[size][size] }  (modules[y][x], true = dark)

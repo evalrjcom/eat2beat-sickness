@@ -1,5 +1,5 @@
 /*!
- * eat2beat_v1.9.0.js — Eat2Beat Sickness UI (v1.9.0)
+ * eat2beat_v1.10.0.js — Eat2Beat Sickness UI (v1.10.0)
  * Vanilla JS, no dependencies. All DOM is built with createElement/textContent
  * (no innerHTML), so the strict CSP in index.html holds.
  *
@@ -13,11 +13,11 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.9.0';
+  const VERSION = '1.10.0';
   const STORE_KEY = 'e2b.v2';          // [v1.2.0] household store (schema 2)
   const LEGACY_KEY = 'e2b.state';      // v1.x single-user state, migrated on first run
-  const DATA_FILES = { foods: 'data/foods_v1.9.0.json', recipes: 'data/recipes_v1.9.0.json' };
-  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.9.0.json'; };
+  const DATA_FILES = { foods: 'data/foods_v1.10.0.json', recipes: 'data/recipes_v1.10.0.json' };
+  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.10.0.json'; };
   const OFF_API = 'https://world.openfoodfacts.org/api/v2/product/';
   const I18N = window.E2B_I18N;
   const t = I18N.t;
@@ -81,6 +81,7 @@
 
   // ---------------- Store & persistence ----------------
   let storageOk = true;
+  let corruptMem = null, corruptKey = null; // [v1.10.0] unreadable saved data, kept so it can be downloaded
   function readRaw() {
     let raw = null, legacy = null;
     try { raw = localStorage.getItem(STORE_KEY); legacy = raw ? null : localStorage.getItem(LEGACY_KEY); }
@@ -89,9 +90,42 @@
     if (!txt) return null;
     try { return JSON.parse(txt); }
     catch (e) {
-      try { localStorage.setItem((raw ? STORE_KEY : LEGACY_KEY) + '.corrupt', txt); } catch (e2) { /* quota */ }
+      corruptMem = txt; corruptKey = (raw ? STORE_KEY : LEGACY_KEY) + '.corrupt';
+      try { localStorage.setItem(corruptKey, txt); } catch (e2) { /* quota: the in-memory copy is still offered this session */ }
       return null;
     }
+  }
+  // [v1.10.0] A copy kept from an earlier session (or this one) when the saved data couldn't be parsed.
+  function findUnreadable() {
+    if (corruptMem !== null) return;
+    try {
+      [STORE_KEY, LEGACY_KEY].forEach(function (k) {
+        const v = corruptMem === null ? localStorage.getItem(k + '.corrupt') : null;
+        if (v) { corruptMem = v; corruptKey = k + '.corrupt'; }
+      });
+    } catch (e) { /* storage blocked */ }
+  }
+  function recoveryCard() {
+    if (corruptMem === null) return null;
+    return h('section', { class: 'card nudge', id: 'recovery-card' },
+      h('h3', null, '🛟 ' + t('corruptTitle')),
+      h('p', { class: 'small' }, t('corruptBody')),
+      h('div', { class: 'chips' },
+        h('button', { class: 'btn small primary', type: 'button', id: 'recovery-download', onclick: function () {
+          downloadFile(corruptMem, 'eat2beat-unreadable-' + C.todayKey() + '.json', 'application/json');
+        } }, '⬇︎ ' + t('corruptDownload')),
+        h('button', { class: 'btn small', type: 'button', id: 'recovery-dismiss', onclick: function () {
+          try { localStorage.removeItem(corruptKey); } catch (e) { /* ignore */ }
+          corruptMem = null; corruptKey = null; render();
+        } }, t('corruptDismiss'))));
+  }
+  // [v1.10.0] Saving fails (storage full or blocked): a toast once is easy to miss, so keep a warning on screen.
+  function storageBanner() {
+    if (storageOk) return null;
+    return h('section', { class: 'card nudge', id: 'storage-warn' },
+      h('h3', null, '⚠︎ ' + t('storageWarnTitle')),
+      h('p', { class: 'small' }, t('storageWarnBody')),
+      h('button', { class: 'btn small primary', type: 'button', onclick: exportData }, '⬇︎ ' + t('exportBackup')));
   }
   const P = function () { return S.profiles[S.active]; };     // active profile
   let favCache = null;
@@ -949,7 +983,7 @@
         } }, t('backupLater', { n: C.BACKUP_SNOOZE_DAYS })))) : null;
     const fluids = fluidCard(k, !!fast);
     const sunday = k === tk && new Date().getDay() === 0 ? weeklySummaryCard() : null; // [v1.4.0]
-    return h('div', { class: 'view' }, nav, backup, fastCard, sunday, score, nudge,
+    return h('div', { class: 'view' }, nav, storageBanner(), recoveryCard(), backup, fastCard, sunday, score, nudge,
       planCard || (sc.complete ? null : h('button', { class: 'btn block plan-btn', type: 'button', onclick: function () { makePlan(k); } },
         '✨ ' + (sc.foods ? t('finishDay') : t('planDay')))),
       meals, fluids, varietyCard,
@@ -1246,7 +1280,7 @@
   // ---------------- Views: More ----------------
   function viewMore() {
     return h('div', { class: 'view' },
-      householdCard(), fastingCard(), weeklySummaryCard(), insightsCard(), reportCard(), remindersCard(), languageCard(),
+      storageBanner(), recoveryCard(), householdCard(), fastingCard(), weeklySummaryCard(), insightsCard(), reportCard(), remindersCard(), languageCard(),
       installCard(), dataCard(), aboutCard());
   }
   function householdCard() {
@@ -1327,7 +1361,7 @@
         cells.map(function (c) {
           if (!c) return h('span', { class: 'hm-cell blank' });
           return h('button', { class: 'hm-cell l' + c.systems + (c.complete ? ' full' : '') + (c.key === tk ? ' now' : '') + (c.fast === 'kept' ? ' fk' : c.fast === 'missed' ? ' fm' : ''), type: 'button',
-            disabled: c.key > tk, 'aria-label': prettyDate(c.key, true) + ': ' + t('nSystems', { n: c.systems }) + (c.fast === 'kept' ? ', ' + t('fastKeptShort') : c.fast === 'missed' ? ', ' + t('fastMissedShort') : ''),
+            disabled: c.key > tk, 'aria-label': prettyDate(c.key, true) + ': ' + t('nSystems', { n: c.systems }) + (c.complete ? ', ' + t('dayCompleteLabel') : '') + (c.fast === 'kept' ? ', ' + t('fastKeptShort') : c.fast === 'missed' ? ', ' + t('fastMissedShort') : ''), // [v1.10.0] the gold ring isn't the only cue
             onclick: function () { ui.dateKey = c.key === tk ? null : c.key; go('today'); } }, String(c.day));
         })),
       h('div', { class: 'legend small muted' }, t('legendLess'), [0, 1, 2, 3, 4, 5].map(function (i) { return h('span', { class: 'hm-cell mini l' + i }); }), t('legendMore')),
@@ -1757,6 +1791,7 @@
     D = window.E2B_DATA_FACTORY.build(foods, recipes, loc && loc.data);
     C = window.E2B_CORE_FACTORY(D);
     S = C.sanitizeStore(raw);
+    findUnreadable(); // [v1.10.0]
     if (!loc) S.settings.lang = 'en';
     try { if (!localStorage.getItem(STORE_KEY)) save(); } catch (e) { /* storage blocked */ } // persist v1 → v2 migration
 
