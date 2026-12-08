@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""e2e_v1.7.0.py — Eat2Beat Sickness v1.7.0 browser end-to-end checks.
+"""e2e_v1.8.0.py — Eat2Beat Sickness v1.8.0 browser end-to-end checks.
 
 Run:  python3 -m http.server 8765 &   (from the repo root)
-      python3 tests/e2e_v1.7.0.py [base_url]
+      python3 tests/e2e_v1.8.0.py [base_url]
 Needs: pip install playwright && playwright install chromium
 Open Food Facts is mocked with page.route, so no real network calls are made.
 """
@@ -10,7 +10,7 @@ import asyncio, json, sys
 from playwright.async_api import async_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
-VERSION = '1.7.0'
+VERSION = '1.8.0'
 fails = []
 
 def check(cond, msg):
@@ -324,6 +324,28 @@ async def main():
         await pg.select_option('#ov-start-6', '')
         await pg.select_option('#ov-hours-6', '')
         check(await pg.locator('.fast-glance').count() == 0, 'clearing the custom day removes the summary')
+        await pg.select_option('#fast-mode', 'off')
+
+        # --- [v1.8.0] Share a schedule by link
+        await pg.goto(BASE + '#more')
+        await pg.select_option('#fast-mode', 'off')
+        await pg.goto(BASE + '#plan=p1.l.1230.8.1234560.6:1400:-')
+        await pg.wait_for_selector('#import-use')
+        txt = await pg.inner_text('#sheet')
+        check('Sat 14:00' in txt and 'no food log' in txt, 'import sheet shows the schedule and what the link carries')
+        check('plan=' not in pg.url, 'token is removed from the address bar')
+        await pg.locator('#sheet button', has_text='Cancel').click()
+        await pg.wait_for_selector('#sheet', state='hidden')  # let the sheet's history.back() settle first
+        check(await pg.input_value('#fast-mode') == 'off', 'cancel changes nothing')
+        await pg.goto(BASE + '#plan=p1.l.1230.8.1234560.6:1400:-')
+        await pg.wait_for_selector('#import-use'); await pg.click('#import-use')
+        await pg.wait_for_selector('#share-plan')
+        check(await pg.input_value('#fast-mode') == 'lunch', 'confirming applies the schedule')
+        check(await pg.input_value('#ov-start-6') == '14:00', 'per-day window came across')
+        await pg.goto(BASE + '#plan=p1.l.9999.8.1')
+        await pg.wait_for_selector('.toast, #toast', state='attached')
+        check(await pg.locator('#import-use').count() == 0, 'invalid link opens no import sheet')
+        await pg.goto(BASE + '#more')
         await pg.select_option('#fast-mode', 'off')
 
         # --- Language switch
