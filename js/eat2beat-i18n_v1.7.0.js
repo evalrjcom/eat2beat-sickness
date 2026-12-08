@@ -1,7 +1,7 @@
 /*!
- * eat2beat-i18n_v1.6.0.js — Eat2Beat Sickness UI strings (v1.6.0)
+ * eat2beat-i18n_v1.7.0.js — Eat2Beat Sickness UI strings (v1.7.0)
  * [v1.2.0] New. English is built in; Spanish/Chinese UI strings and food/illness
- * translations live in data/i18n_<lang>_v1.6.0.json and are fetched on demand.
+ * translations live in data/i18n_<lang>_v1.7.0.json and are fetched on demand.
  * Lookup order: active locale → English → the key itself (never throws).
  * {name} placeholders are filled from a vars object; values are inserted as
  * text by the UI (textContent), so translations cannot inject markup.
@@ -116,7 +116,7 @@
     fastPreview: 'Eat {start}–{end} · fast {fast} h',
     fastSkips: 'Skipped: {list}',
     fastCaution: 'Not for pregnancy or breastfeeding, under-18s, anyone with a history of eating disorders, or people taking insulin or other glucose-lowering medicine — unless your clinician agrees. Stop if you feel dizzy, faint or unwell. Water, plain tea and black coffee are fine while fasting.',
-    fastCalNote: 'Changed your schedule? Delete the old Eat2Beat events from your calendar, then add the reminders again.',
+    fastCalNote: 'Changed your schedule? Delete the old Eat2Beat events from your calendar, then add the reminders again (the app offers a fresh file when it notices).',
     fastBefore: 'Fasting — window opens at {time} (in {left})',
     fastOpen: 'Eating window open until {time} ({left} left)',
     fastAfter: 'Window closed at {time} — fasting until tomorrow',
@@ -174,6 +174,13 @@
     fastKeptShort: 'window kept',
     fastMissedShort: 'window missed',
     fastMonth: 'Fasting windows kept this month: {k} of {s}',
+    // [v1.7.0] Per-day windows + calendar update prompt
+    fastCustom: 'Different times on certain days',
+    fastCustomHint: 'Pick a different first meal and/or window length for a day, for example a later start at the weekend. "Default" follows the settings above.',
+    fastDefault: 'Default',
+    rampCustomNote: 'A day with its own window length is not part of the ramp-up.',
+    calStale: 'Your fasting schedule changed since you saved the calendar file. Calendar apps can\'t update old events: delete the old Eat2Beat events, then add this new file.',
+    calUpdate: 'Update calendar file',
     durHM: '{h} h {m} min',
     durM: '{m} min',
     version: 'Version'

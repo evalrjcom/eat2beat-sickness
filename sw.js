@@ -1,23 +1,23 @@
-/* sw.js — Eat2Beat Sickness service worker (v1.6.0). Offline app shell + data.
+/* sw.js — Eat2Beat Sickness service worker (v1.7.0). Offline app shell + data.
  * Filename is intentionally unversioned so the registration URL stays stable;
  * bump VERSION (and ASSETS) together with the versioned asset filenames. */
 'use strict';
-const VERSION = '1.6.0';
+const VERSION = '1.7.0';
 const CACHE = 'eat2beat-v' + VERSION;
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/eat2beat_v1.6.0.css',
-  './js/eat2beat-i18n_v1.6.0.js',
-  './js/eat2beat-data_v1.6.0.js',
-  './js/eat2beat-core_v1.6.0.js',
-  './js/eat2beat_v1.6.0.js',
+  './css/eat2beat_v1.7.0.css',
+  './js/eat2beat-i18n_v1.7.0.js',
+  './js/eat2beat-data_v1.7.0.js',
+  './js/eat2beat-core_v1.7.0.js',
+  './js/eat2beat_v1.7.0.js',
   // [v1.2.0] data loaded on demand by the app; precached so the app works offline after one visit
-  './data/foods_v1.6.0.json',
-  './data/recipes_v1.6.0.json',
-  './data/i18n_es_v1.6.0.json',
-  './data/i18n_zh_v1.6.0.json',
+  './data/foods_v1.7.0.json',
+  './data/recipes_v1.7.0.json',
+  './data/i18n_es_v1.7.0.json',
+  './data/i18n_zh_v1.7.0.json',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',

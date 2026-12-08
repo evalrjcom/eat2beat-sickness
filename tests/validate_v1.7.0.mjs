@@ -1,5 +1,5 @@
-// validate_v1.6.0.mjs — Eat2Beat Sickness v1.6.0 test suite.
-// Run: node tests/validate_v1.6.0.mjs   (Node 18+, no dependencies)
+// validate_v1.7.0.mjs — Eat2Beat Sickness v1.7.0 test suite.
+// Run: node tests/validate_v1.7.0.mjs   (Node 18+, no dependencies)
 // [v1.2.0] Loads the data/core factories with the on-demand JSON files, and covers
 // the new features: store migration, variety, nudges, week plans, grocery, recipes,
 // insights, risk summaries, label matching, calendar export and i18n coverage.
@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
-const VERSION = '1.6.0';
+const VERSION = '1.7.0';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => readFileSync(join(root, f), 'utf8');
 const json = (f) => JSON.parse(read(f));
@@ -376,8 +376,8 @@ test('fasting: scoring needs fewer occasions; planner fills only active meals', 
 
 test('fasting: sanitising profile schedule and day.need', () => {
   deq(C.sanitizeFast(null), C.defaultFast());
-  deq(C.sanitizeFast({ mode: 'dinner', start: '25:00', hours: 20, days: [9, 1, 1, '2'] }), { mode: 'off', start: '10:00', hours: 8, days: [1], ramp: C.defaultRamp() });
-  deq(C.sanitizeFast({ mode: 'lunch', start: '13:00', hours: 7, days: [5, 3] }), { mode: 'lunch', start: '13:00', hours: 7, days: [3, 5], ramp: C.defaultRamp() });
+  deq(C.sanitizeFast({ mode: 'dinner', start: '25:00', hours: 20, days: [9, 1, 1, '2'] }), { mode: 'off', start: '10:00', hours: 8, days: [1], ramp: C.defaultRamp(), over: {} });
+  deq(C.sanitizeFast({ mode: 'lunch', start: '13:00', hours: 7, days: [5, 3] }), { mode: 'lunch', start: '13:00', hours: 7, days: [3, 5], ramp: C.defaultRamp(), over: {} });
   assert.equal(C.sanitizeFast({ mode: 'lunch', days: [] }).mode, 'off', 'no days → off');
   const st = C.sanitizeStore({ schema: 2, active: 'p1', order: ['p1'], profiles: { p1: { name: 'A', fast: { mode: 'breakfast', start: '09:30', hours: 9, days: [1] },
     log: { '2026-12-01': { b: ['blueberries'], need: 3 }, '2026-12-02': { b: ['blueberries'], need: 1 }, '2026-12-03': { b: ['blueberries'], need: 3.5 } } } } });
@@ -408,7 +408,7 @@ test('fasting: calendar export splits weekdays and shifts times', () => {
   assert.equal((off.match(/RRULE:FREQ=DAILY/g) || []).length, 5, 'no schedule → v1.2 behaviour');
 });
 
-test('v1.6.0: fast.days is capped before de-dup; hostile fast values never throw', () => {
+test('v1.7.0: fast.days is capped before de-dup; hostile fast values never throw', () => {
   const big = Array.from({ length: 200000 }, (_, i) => i % 7);
   const t0 = Date.now();
   assert.ok(C.sanitizeFast({ mode: 'lunch', days: big }).days.length <= 7);
@@ -424,7 +424,7 @@ test('v1.6.0: fast.days is capped before de-dup; hostile fast values never throw
 // ---------- [v1.4.0] Window streak, water & tea, weekly summary ----------
 const dayKey = (n) => C.addDays('2026-12-09', -n); // 2026-12-09 is a Wednesday
 const eaten = (extra = {}) => ({ b: ['blueberries'], s1: [], l: ['salmon', 'walnuts'], s2: ['dark-chocolate'], d: ['broccoli'], ...extra });
-test('v1.6.0: sanitising water/tea/out; water-only days survive', () => {
+test('v1.7.0: sanitising water/tea/out; water-only days survive', () => {
   const st = C.sanitizeStore({ schema: 2, active: 'p1', order: ['p1'], profiles: { p1: { name: 'A', log: {
     '2026-12-01': { water: 5, tea: 2 }, '2026-12-02': { water: 999, b: ['blueberries'], out: 1 }, '2026-12-03': { water: -3, tea: 1.5, out: 1 },
     '2026-12-04': { b: ['blueberries'], out: 'yes', water: '4' } } } } });
@@ -436,7 +436,7 @@ test('v1.6.0: sanitising water/tea/out; water-only days survive', () => {
   assert.equal(C.scoreDay(L['2026-12-01']).foods, 0);
   assert.equal(C.streak({ '2026-12-01': L['2026-12-01'] }, '2026-12-01'), 0);
 });
-test('v1.6.0: fasting window streak skips non-fasting days, breaks on misses and marks', () => {
+test('v1.7.0: fasting window streak skips non-fasting days, breaks on misses and marks', () => {
   // 2026-12-09 is a Wednesday. Schedule Mon–Fri; kept (food logged) on Tue, Mon, Sun, Thu, Wed(-7); Fri is missing.
   const fast = { mode: 'lunch', start: '12:30', hours: 8, days: [1, 2, 3, 4, 5] };
   const log = {};
@@ -455,7 +455,7 @@ test('v1.6.0: fasting window streak skips non-fasting days, breaks on misses and
   deq(C.fastAdherence({ mode: 'off', start: '10:00', hours: 8, days: [1] }, log, dayKey(0), true), { streak: 0, scheduled7: 0, kept7: 0 });
   assert.equal(C.windowKept(null), false);
 });
-test('v1.6.0: fluidStats and weeklySummary', () => {
+test('v1.7.0: fluidStats and weeklySummary', () => {
   const full = () => JSON.parse(JSON.stringify(FULL));
   const log = {}; for (let n = 0; n < 7; n++) log[dayKey(n)] = full();
   log[dayKey(0)].water = 8; log[dayKey(1)].water = 4; log[dayKey(1)].tea = 1;
@@ -485,7 +485,7 @@ test('v1.6.0: fluidStats and weeklySummary', () => {
 });
 
 // ---------- [v1.4.1] Hot-path predicates, backup reminder ----------
-test('v1.6.0: isComplete/hasFood match scoreDay; streak and fastAdherence match a reference walk', () => {
+test('v1.7.0: isComplete/hasFood match scoreDay; streak and fastAdherence match a reference walk', () => {
   const rand = lcg(11), ids = D.FOODS.map((f) => f.id).concat(['nope', '__proto__', '']);
   const pickN = (n) => Array.from({ length: n }, () => ids[Math.floor(rand() * ids.length)]);
   const mk = () => { const d = {}; for (const o of C.OCC_IDS) d[o] = rand() < 0.4 ? [] : pickN(1 + Math.floor(rand() * 3)); if (rand() < 0.3) d.need = [3, 4, 5, 1, 'x', 4.5][Math.floor(rand() * 6)]; if (rand() < 0.2) d.out = 1; return d; };
@@ -523,7 +523,7 @@ test('v1.6.0: isComplete/hasFood match scoreDay; streak and fastAdherence match 
   assert.equal(C.streak({}, 'garbage'), 0);
   assert.equal(C.bestStreak({ '2026-12-01': FULL, '2026-12-02': FULL, '2026-12-04': FULL }), 2);
 });
-test('v1.6.0: backup reminder sanitising and due logic', () => {
+test('v1.7.0: backup reminder sanitising and due logic', () => {
   const mkStore = (nDays, backup) => {
     const log = {}; for (let n = 0; n < nDays; n++) log[C.addDays('2026-12-09', -n)] = { b: ['blueberries'], s1: [], l: [], s2: [], d: [] };
     return C.sanitizeStore({ schema: 2, active: 'p1', order: ['p1'], profiles: { p1: { name: 'A', log } }, settings: { backup } });
@@ -544,7 +544,7 @@ test('v1.6.0: backup reminder sanitising and due logic', () => {
 });
 
 // ---------- [v1.5.0] Ramp-up ----------
-test('v1.6.0: ramp-up steps down weekly to the target, and only inside its range', () => {
+test('v1.7.0: ramp-up steps down weekly to the target, and only inside its range', () => {
   const base = { mode: 'breakfast', start: '10:00', hours: 8, days: [0, 1, 2, 3, 4, 5, 6] };
   const ramp = (r) => ({ ...base, ramp: { start: '2026-12-07', from: 12, weeks: 2, ...r } });
   const at = (f, n) => C.rampFor(f, C.addDays('2026-12-07', n));
@@ -580,7 +580,7 @@ test('v1.6.0: ramp-up steps down weekly to the target, and only inside its range
 });
 
 // ---------- [v1.6.0] Fasting overlay on the month grid ----------
-test('v1.6.0: monthGrid marks kept/missed fasting days and respects bounds', () => {
+test('v1.7.0: monthGrid marks kept/missed fasting days and respects bounds', () => {
   const fast = { mode: 'lunch', start: '12:30', hours: 8, days: [1, 2, 3, 4, 5], ramp: C.defaultRamp() }; // Mon–Fri
   // November 2026 (month 10). Today = Wed 2026-11-18; first logged day = Mon 2026-11-02.
   const log = {};
@@ -605,6 +605,71 @@ test('v1.6.0: monthGrid marks kept/missed fasting days and respects bounds', () 
   // Agrees with the streak's definition of "kept".
   assert.equal(C.fastDayStatus(fast, log, '2026-11-17', { today: '2026-11-18', todayOpen: true, first: '2026-11-02' }), 'kept');
   assert.equal(C.fastDayStatus(fast, log, '2026-11-17', null), null);
+});
+
+// ---------- [v1.7.0] Per-day windows ----------
+test('v1.7.0: sanitizeFast keeps only valid per-weekday overrides', () => {
+  const f = C.sanitizeFast({ mode: 'lunch', start: '12:30', hours: 8, days: [0, 1, 2, 3, 4, 5, 6],
+    over: { 6: { start: '13:00', hours: 9 }, 0: { start: 'bad', hours: 99 }, 3: { hours: '7' }, 9: { start: '12:00' }, 2: 'x', 4: { start: '11:30', hours: null }, 5: {} } });
+  deq(f.over, { 6: { start: '13:00', hours: 9 }, 3: { hours: 7 }, 4: { start: '11:30' } });
+  deq(C.sanitizeFast({ mode: 'lunch', days: [1], over: 'junk' }).over, {});
+  deq(C.sanitizeFast(null).over, {});
+  deq(C.sanitizeFast({ mode: 'lunch', days: [1], over: { __proto__: { 1: { hours: 7 } } } }).over, {}, 'inherited keys ignored');
+});
+test('v1.7.0: fastingFor honours weekday overrides, clamps them and exempts them from the ramp', () => {
+  const fast = C.sanitizeFast({ mode: 'lunch', start: '12:00', hours: 8, days: [1, 2, 3, 4, 5, 6, 0],
+    over: { 6: { start: '14:00' }, 0: { start: '14:30', hours: 12 }, 3: { hours: 6 } },
+    ramp: { start: '2026-11-02', from: 12, weeks: 2 } });
+  const sat = C.fastingFor(fast, '2026-11-07'), sun = C.fastingFor(fast, '2026-11-08'), wed = C.fastingFor(fast, '2026-11-04'), mon = C.fastingFor(fast, '2026-11-02');
+  assert.equal(sat.start, '14:00'); assert.equal(sat.custom, true);
+  assert.equal(sat.end, '22:00', 'window cannot run past 22:00');
+  assert.equal(sun.start, '14:30'); assert.equal(sun.end, '21:30', '12 h from 14:30 is floored to fit before 22:00'); assert.equal(sun.ramp, null, 'own length → no ramp');
+  assert.equal(wed.hours, 6); assert.equal(wed.ramp, null); assert.equal(wed.start, '12:00');
+  assert.equal(mon.custom, false); assert.ok(mon.ramp, 'ordinary days still ramp');
+  // Clamp to the mode's start range; other weekdays are untouched.
+  const lo = C.sanitizeFast({ mode: 'lunch', start: '12:00', hours: 8, days: [1, 6], over: { 6: { start: '08:00' } } });
+  assert.equal(C.fastingFor(lo, '2026-11-07').start, '11:00'); assert.equal(C.fastingFor(lo, '2026-11-02').start, '12:00');
+  // A day that isn't a fasting day is never affected by its override.
+  assert.equal(C.fastingFor(C.sanitizeFast({ mode: 'lunch', days: [1], over: { 6: { start: '13:00' } } }), '2026-11-07'), null);
+  // Meal times stay strictly increasing and inside the window for every override combination.
+  for (const st of ['11:00', '12:30', '15:00']) for (let h = 6; h <= 12; h++) {
+    const x = C.fastingFor(C.sanitizeFast({ mode: 'lunch', days: [6], over: { 6: { start: st, hours: h } } }), '2026-11-07');
+    const ts = x.occasions.map((o) => x.times[o]);
+    deq(ts, ts.slice().sort()); assert.ok(x.endMin <= 22 * 60 && ts[0] >= x.start);
+  }
+});
+test('v1.7.0: fastSig tracks calendar-relevant changes only', () => {
+  const base = { mode: 'lunch', start: '12:30', hours: 8, days: [1, 2, 3, 4, 5], ramp: C.defaultRamp(), over: {} };
+  const s0 = C.fastSig(base);
+  assert.equal(C.fastSig(C.defaultFast()), 'off');
+  assert.notEqual(C.fastSig({ ...base, over: { 3: { start: '13:00' } } }), s0);
+  assert.notEqual(C.fastSig({ ...base, days: [1, 2, 3, 4] }), s0);
+  assert.equal(C.fastSig({ ...base, ramp: { start: '2026-11-02', from: 12, weeks: 3 } }), s0, 'ramp is not in the calendar file');
+  assert.equal(C.fastSig({ ...base, over: { 6: { start: '13:00' } } }), s0, 'override on a non-fasting day changes nothing');
+  assert.match(s0, /^[A-Za-z0-9:|\-]{1,200}$/);
+});
+test('v1.7.0: buildICS emits one event set per distinct window, original UIDs kept', () => {
+  const fast = C.sanitizeFast({ mode: 'lunch', start: '12:30', hours: 8, days: [1, 2, 3, 4, 5, 6, 0], over: { 6: { start: '14:00' }, 0: { start: '14:00' } } });
+  const ics = C.buildICS({ now: new Date(2026, 10, 4, 9, 0), fast, labels: {} });
+  const ev = ics.split('BEGIN:VEVENT').slice(1).map((e) => ({ uid: /UID:(.*)@/.exec(e)[1], rr: /RRULE:(.*)/.exec(e)[1].trim(), dt: /DTSTART:(\d{8})T(\d{4})/.exec(e) }));
+  const uids = ev.map((e) => e.uid);
+  assert.equal(new Set(uids).size, uids.length, 'UIDs unique');
+  assert.ok(uids.includes('eat2beat-fast-l') && uids.includes('eat2beat-fast-close'), 'first group keeps original UIDs');
+  assert.ok(uids.includes('eat2beat-fast-l-g2') && uids.includes('eat2beat-fast-close-g2'));
+  const main = ev.find((e) => e.uid === 'eat2beat-fast-close'), wk = ev.find((e) => e.uid === 'eat2beat-fast-close-g2');
+  assert.equal(main.rr, 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR'); assert.equal(main.dt[2], '2030');
+  assert.equal(wk.rr, 'FREQ=WEEKLY;BYDAY=SU,SA'); assert.equal(wk.dt[2], '2200'); // weekend window = 14:00 + 8 h
+  // Each DTSTART falls on a weekday its own rule names (RFC 5545).
+  for (const e of ev) { const y = +e.dt[1].slice(0, 4), m = +e.dt[1].slice(4, 6) - 1, d = +e.dt[1].slice(6); const code = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'][new Date(y, m, d).getDay()]; assert.ok(e.rr === 'FREQ=DAILY' || e.rr.includes(code), e.uid); }
+  // No overrides → exactly the old output shape (no -g2 UIDs).
+  const plain = C.buildICS({ now: new Date(2026, 10, 4), fast: C.sanitizeFast({ mode: 'lunch', days: [1, 2, 3, 4, 5, 6, 0] }) });
+  assert.ok(!plain.includes('-g2'));
+});
+test('v1.7.0: settings.calSig is validated per profile', () => {
+  const s = C.sanitizeStore({ schema: 2, active: 'p1', order: ['p1'], profiles: { p1: { name: 'Me' } }, shared: {},
+    settings: { calSig: { p1: 'lunch|1:12:30-20:30', pbad: '<script>', 'x y': 'off', p2: 5 } } });
+  deq(s.settings.calSig, { p1: 'lunch|1:12:30-20:30' });
+  deq(C.defaultStore().settings.calSig, {});
 });
 
 console.log(`\n${passed} passed, ${failed} failed — ${D.FOODS.length} foods, ${D.ILLNESSES.length} illnesses, ${D.RECIPES.length} recipes.`);

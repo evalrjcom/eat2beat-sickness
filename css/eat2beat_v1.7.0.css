@@ -1,4 +1,4 @@
-/* eat2beat_v1.6.0.css — Eat2Beat Sickness styles (v1.6.0). Mobile-first, light/dark, print. */
+/* eat2beat_v1.7.0.css — Eat2Beat Sickness styles (v1.7.0). Mobile-first, light/dark, print. */
 :root {
   --bg: #f5f7f4; --card: #ffffff; --ink: #18221c; --muted: #5d6b63; --line: #e2e8e3;
   --brand: #1f7a4d; --brand-ink: #ffffff; --brand-soft: #e3f3ea;
@@ -297,6 +297,11 @@ body:has(dialog[open]) { overflow: hidden; }
 .hm-cell.l5 { background: var(--brand); color: var(--brand-ink); }
 .hm-cell.full { box-shadow: inset 0 0 0 2px #f2c14e; }
 .hm-cell.now { border-color: var(--ink); }
+/* [v1.7.0] per-day windows */
+.fast-custom { margin: .5rem 0; }
+.fast-custom > summary { cursor: pointer; font-weight: 600; padding: .4rem 0; }
+.fast-day-row { margin-bottom: .25rem; }
+.fast-glance { line-height: 1.6; }
 /* [v1.6.0] fasting overlay: a glyph, so meaning never rests on colour alone */
 .hm-cell { position: relative; }
 .hm-cell.fk::after, .hm-cell.fm::after { position: absolute; right: 3px; bottom: 1px; font-size: .6rem; line-height: 1; font-weight: 800; }
