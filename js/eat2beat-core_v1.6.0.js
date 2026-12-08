@@ -1,5 +1,5 @@
 /*!
- * eat2beat-core_v1.5.0.js — Eat2Beat Sickness pure logic (v1.5.0)
+ * eat2beat-core_v1.6.0.js — Eat2Beat Sickness pure logic (v1.6.0)
  * No DOM access. [v1.2.0] Now a factory: E2B_CORE_FACTORY(D) is called once the
  * dataset has been built from the on-demand JSON files, and by the Node tests.
  *
@@ -571,7 +571,7 @@
      * Build/complete a 5x5x5 day: >=5 distinct foods covering all 5 systems,
      * every occasion filled. Greedy weighted set cover — O(F·k), F≈170.
      * opts: { favorites, focus, rand, avoidCautions, existing:day,
-     *         penalize:Set (v1.5.0 — foods already planned this week, for variety) }
+     *         penalize:Set (v1.6.0 — foods already planned this week, for variety) }
      * Returns only the suggested additions.
      */
     function planDay(opts) {
@@ -731,7 +731,23 @@
 
     // ---------- Insights ----------
     /** Calendar grid for a month (Monday-first weeks). */
-    function monthGrid(log, year, month) {
+    /**
+     * [v1.6.0] Fasting-window result for one date: 'kept' | 'missed' | 'pending' | null (not a fasting day, before the
+     * first logged day, or in the future). Same rule as the streak: food logged and not marked `out`.
+     * ctx = { today, todayOpen, first } where `first` is the earliest logged date (nothing earlier is judged).
+     */
+    function fastDayStatus(fast, log, key, ctx) {
+      if (!ctx || !fastingFor(fast, key) || key > ctx.today || (ctx.first && key < ctx.first)) return null;
+      if (key === ctx.today && ctx.todayOpen) return 'pending';
+      return windowKept(log[key]) ? 'kept' : 'missed';
+    }
+    function monthGrid(log, year, month, fast, today, todayOpen) {
+      let ctx = null;
+      if (fast && fast.mode !== 'off') {
+        let first = null;
+        for (const k in log) if (own(log, k) && (first === null || k < first)) first = k;
+        ctx = { today: today, todayOpen: !!todayOpen, first: first };
+      }
       const first = new Date(year, month, 1);
       const lead = (first.getDay() + 6) % 7; // Monday = 0
       const days = new Date(year, month + 1, 0).getDate();
@@ -740,7 +756,7 @@
       for (let d = 1; d <= days; d++) {
         const k = keyOf(new Date(year, month, d));
         const sc = scoreDay(log[k]);
-        cells.push({ key: k, day: d, systems: sc.systemCount, complete: sc.complete, foods: sc.foods });
+        cells.push({ key: k, day: d, systems: sc.systemCount, complete: sc.complete, foods: sc.foods, fast: ctx ? fastDayStatus(fast, log, k, ctx) : null });
       }
       while (cells.length % 7) cells.push(null);
       return cells;
@@ -866,7 +882,7 @@
       const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
       const label = opts.labels || {};
       const body = icsEscape(cleanText(opts.body || 'Log a 5x5x5 food in Eat2Beat.', 200));
-      const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Eat2Beat Sickness//5x5x5 v1.5.0//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+      const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Eat2Beat Sickness//5x5x5 v1.6.0//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
       // [v1.3.0] Fasting: normal-day events recur only on non-fasting weekdays, and fasting-day events
       // (shifted times, skipped meals dropped, plus a "window closes" alarm) only on fasting weekdays.
       const fast = opts.fast && opts.fast.mode !== 'off' && FAST_SPEC[opts.fast.mode] ? opts.fast : null;
@@ -945,6 +961,7 @@
       groceryGroups: groceryGroups, recipeSystems: recipeSystems, matchRecipes: matchRecipes,
       monthGrid: monthGrid, rangeStats: rangeStats, riskSummary: riskSummary,
       backupDue: backupDue, daysBetween: daysBetween, BACKUP_SNOOZE_DAYS: BACKUP_SNOOZE_DAYS, BACKUP_EVERY_DAYS: BACKUP_EVERY_DAYS,
+      fastDayStatus: fastDayStatus,
       hasFood: hasFood, isComplete: isComplete, windowKept: windowKept, fastAdherence: fastAdherence, fluidStats: fluidStats, weeklySummary: weeklySummary, MAX_FLUID: MAX_FLUID, WATER_GOAL: WATER_GOAL,
       matchIngredients: matchIngredients, validBarcode: validBarcode, buildICS: buildICS,
       illnessesForFood: illnessesForFood, foodsForIllness: foodsForIllness

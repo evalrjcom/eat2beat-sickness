@@ -1,5 +1,5 @@
 /*!
- * eat2beat_v1.5.0.js — Eat2Beat Sickness UI (v1.5.0)
+ * eat2beat_v1.6.0.js — Eat2Beat Sickness UI (v1.6.0)
  * Vanilla JS, no dependencies. All DOM is built with createElement/textContent
  * (no innerHTML), so the strict CSP in index.html holds.
  *
@@ -13,11 +13,11 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.5.0';
+  const VERSION = '1.6.0';
   const STORE_KEY = 'e2b.v2';          // [v1.2.0] household store (schema 2)
   const LEGACY_KEY = 'e2b.state';      // v1.x single-user state, migrated on first run
-  const DATA_FILES = { foods: 'data/foods_v1.5.0.json', recipes: 'data/recipes_v1.5.0.json' };
-  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.5.0.json'; };
+  const DATA_FILES = { foods: 'data/foods_v1.6.0.json', recipes: 'data/recipes_v1.6.0.json' };
+  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.6.0.json'; };
   const OFF_API = 'https://world.openfoodfacts.org/api/v2/product/';
   const I18N = window.E2B_I18N;
   const t = I18N.t;
@@ -1195,7 +1195,9 @@
     const now = new Date();
     if (!ui.month) ui.month = { y: now.getFullYear(), m: now.getMonth() };
     const y = ui.month.y, m = ui.month.m;
-    const cells = C.monthGrid(pr.log, y, m);
+    const fcur = C.fastStatus(pr.fast); // [v1.6.0] fasting overlay: ✓ kept / ✕ missed, judged like the streak
+    const cells = C.monthGrid(pr.log, y, m, pr.fast, C.todayKey(), !fcur || fcur.state !== 'after');
+    const fk = cells.filter(function (c) { return c && c.fast === 'kept'; }).length, fs = cells.filter(function (c) { return c && (c.fast === 'kept' || c.fast === 'missed'); }).length;
     const first = C.keyOf(new Date(y, m, 1)), last = C.keyOf(new Date(y, m + 1, 0));
     const st = C.rangeStats(pr.log, first, last);
     const tk = C.todayKey();
@@ -1216,11 +1218,12 @@
         wd.map(function (d) { return h('span', { class: 'hm-head', 'aria-hidden': 'true' }, d); }),
         cells.map(function (c) {
           if (!c) return h('span', { class: 'hm-cell blank' });
-          return h('button', { class: 'hm-cell l' + c.systems + (c.complete ? ' full' : '') + (c.key === tk ? ' now' : ''), type: 'button',
-            disabled: c.key > tk, 'aria-label': prettyDate(c.key, true) + ': ' + t('nSystems', { n: c.systems }),
+          return h('button', { class: 'hm-cell l' + c.systems + (c.complete ? ' full' : '') + (c.key === tk ? ' now' : '') + (c.fast === 'kept' ? ' fk' : c.fast === 'missed' ? ' fm' : ''), type: 'button',
+            disabled: c.key > tk, 'aria-label': prettyDate(c.key, true) + ': ' + t('nSystems', { n: c.systems }) + (c.fast === 'kept' ? ', ' + t('fastKeptShort') : c.fast === 'missed' ? ', ' + t('fastMissedShort') : ''),
             onclick: function () { ui.dateKey = c.key === tk ? null : c.key; go('today'); } }, String(c.day));
         })),
       h('div', { class: 'legend small muted' }, t('legendLess'), [0, 1, 2, 3, 4, 5].map(function (i) { return h('span', { class: 'hm-cell mini l' + i }); }), t('legendMore')),
+      fs ? h('p', { class: 'small muted' }, '✓ ' + t('fastKeptShort') + ' · ✕ ' + t('fastMissedShort') + ' — ' + t('fastMonth', { k: fk, s: fs })) : null,
       h('h3', null, t('coverageMonth')),
       D.SYSTEM_ORDER.map(function (s) {
         return h('div', { class: 'mini-bar' }, h('span', { class: 'mini-label' }, D.SYSTEMS[s].short), bar(st.perSystem[s], st.logged || 1, D.SYSTEMS[s].color, D.SYSTEMS[s].name),
