@@ -1,5 +1,5 @@
 /*!
- * eat2beat_v1.10.0.js — Eat2Beat Sickness UI (v1.10.0)
+ * eat2beat_v1.10.1.js — Eat2Beat Sickness UI (v1.10.1)
  * Vanilla JS, no dependencies. All DOM is built with createElement/textContent
  * (no innerHTML), so the strict CSP in index.html holds.
  *
@@ -13,11 +13,11 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.10.0';
+  const VERSION = '1.10.1';
   const STORE_KEY = 'e2b.v2';          // [v1.2.0] household store (schema 2)
   const LEGACY_KEY = 'e2b.state';      // v1.x single-user state, migrated on first run
-  const DATA_FILES = { foods: 'data/foods_v1.10.0.json', recipes: 'data/recipes_v1.10.0.json' };
-  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.10.0.json'; };
+  const DATA_FILES = { foods: 'data/foods_v1.10.1.json', recipes: 'data/recipes_v1.10.1.json' };
+  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.10.1.json'; };
   const OFF_API = 'https://world.openfoodfacts.org/api/v2/product/';
   const I18N = window.E2B_I18N;
   const t = I18N.t;
@@ -73,9 +73,26 @@
       const len = Number(res.headers.get('content-length') || 0);
       const cap = opts.maxBytes || 3 * 1024 * 1024;
       if (len > cap) throw new Error('response too large');
-      const text = await res.text();
-      if (text.length > cap) throw new Error('response too large');
-      return JSON.parse(text);
+      // [v1.10.1] Read the body as a capped stream: res.text() buffered the whole response (even a chunked
+      // one with no Content-Length) before the cap was checked, so a hostile/huge reply could exhaust memory.
+      if (!res.body || !res.body.getReader) {
+        const text = await res.text();
+        if (text.length > cap) throw new Error('response too large');
+        return JSON.parse(text);
+      }
+      const reader = res.body.getReader(), chunks = [];
+      let got = 0;
+      for (;;) {
+        const r = await reader.read();
+        if (r.done) break;
+        got += r.value.byteLength;
+        if (got > cap) { try { await reader.cancel(); } catch (e) { /* already closed */ } throw new Error('response too large'); }
+        chunks.push(r.value);
+      }
+      const all = new Uint8Array(got);
+      let off = 0;
+      chunks.forEach(function (c) { all.set(c, off); off += c.byteLength; });
+      return JSON.parse(new TextDecoder('utf-8').decode(all));
     } finally { clearTimeout(timer); }
   }
 
@@ -1616,7 +1633,7 @@
   }
 
   // ---------------- Barcode / label scanner ----------------
-  let lastLookup = 0;
+  let lastLookup = 0, lookupSeq = 0;
   /**
    * [v1.2.0] Barcode: live camera (BarcodeDetector — Chrome/Android), a photo
    * of the barcode, or typed digits → Open Food Facts (only the number is sent).
@@ -1661,10 +1678,12 @@
       const now = Date.now();
       if (now - lastLookup < 2000) { toast(t('slowDown')); return; } // client-side rate limit (OFF asks for ≤ ~10/min)
       lastLookup = now;
+      const mySeq = ++lookupSeq; // [v1.10.1] a slow older reply must not overwrite a newer lookup's results
       results.replaceChildren(h('p', { class: 'muted' }, '⏳ ' + t('lookingUp', { code: code })));
       try {
         const data = await getJSON(OFF_API + code + '.json?fields=product_name,brands,ingredients_text,ingredients_text_en,ingredients_text_es,ingredients_text_zh',
           { timeout: 8000, credentials: 'omit', maxBytes: 1024 * 1024, cache: 'no-store' });
+        if (mySeq !== lookupSeq) return;
         const p = data && data.product;
         if (!p || data.status === 0) { results.replaceChildren(h('p', { class: 'muted' }, t('productNotFound'))); return; }
         const s = function (v) { return typeof v === 'string' ? v.slice(0, 5000) : ''; };
@@ -1672,6 +1691,7 @@
         const name = (s(p.product_name) || t('unknownProduct')).slice(0, 120);
         showMatches(name + (p.brands ? ' · ' + s(p.brands).slice(0, 60) : ''), C.matchIngredients(name + ' , ' + ing), ing ? ing.slice(0, 300) + (ing.length > 300 ? '…' : '') : t('noIngredients'));
       } catch (e) {
+        if (mySeq !== lookupSeq) return; // [v1.10.1] stale failure
         results.replaceChildren(h('p', { class: 'caution' }, navigator.onLine === false ? t('offline') : t('lookupFailed')));
       }
     };
@@ -1751,8 +1771,12 @@
     render();
     window.scrollTo(0, 0);
   }
+  // [v1.10.1] The calendar day the screen was last drawn for. Left open past midnight, the app kept
+  // showing yesterday's log/score as "Today" until the next interaction; dayWatch() below redraws on rollover.
+  let shownDay = null;
   function render() {
     if (!S) return;
+    shownDay = C.todayKey();
     const main = $('#main');
     const y = window.scrollY;
     main.replaceChildren(VIEWS[ui.tab]());
@@ -1807,6 +1831,12 @@
     renderProfileBtn();
     window.addEventListener('hashchange', route);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) { if (!sheet.open) render(); scheduleReminders(); } });
+    // [v1.10.1] Midnight rollover: check twice a minute. shownDay only changes inside render(), so a rollover
+    // that happens while a sheet is open is caught on the first tick after it closes (never wipes a sheet).
+    setInterval(function () {
+      if (document.hidden || sheet.open || !S || C.todayKey() === shownDay) return;
+      render(); scheduleReminders();
+    }, 30000);
     route();
     scheduleReminders();
   }

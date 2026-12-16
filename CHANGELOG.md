@@ -1,5 +1,16 @@
 # Changelog — Eat2Beat Sickness
 
+## v1.10.1 — 2026-12-16
+Audit release: runtime and network robustness. No new settings.
+
+### Fixed
+- **Midnight rollover.** An app left open past midnight kept showing yesterday's log, score and foods as "Today" until an interaction. A 30 s watcher now redraws when the date changes (never while a sheet is open; it catches up after the sheet closes) and re-arms reminders.
+- **Capped streaming fetch.** `getJSON` buffered the whole body before checking the size cap. It now reads a stream and aborts once the cap is exceeded.
+- **Barcode lookup race.** A slow older Open Food Facts reply could overwrite a newer lookup's results (or error). Replies are now sequence-checked.
+
+### Audited, no change needed
+- Sanitizers (hostile `__proto__`/`constructor` keys, 20k-day logs, huge arrays, deep nesting), label-matching speed, i18n key and placeholder parity (344 keys × es/zh), service worker.
+
 ## v1.10.0 — 2026-12-08
 Audit and hardening release: accessibility and data safety. No new settings.
 
