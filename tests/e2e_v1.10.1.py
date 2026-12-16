@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""e2e_v1.10.0.py — Eat2Beat Sickness v1.10.0 browser end-to-end checks.
+"""e2e_v1.10.1.py — Eat2Beat Sickness v1.10.1 browser end-to-end checks.
 
 Run:  python3 -m http.server 8765 &   (from the repo root)
-      python3 tests/e2e_v1.10.0.py [base_url]
+      python3 tests/e2e_v1.10.1.py [base_url]
 Needs: pip install playwright && playwright install chromium
 Open Food Facts is mocked with page.route, so no real network calls are made.
 """
@@ -10,7 +10,7 @@ import asyncio, json, sys
 from playwright.async_api import async_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
-VERSION = '1.10.0'
+VERSION = '1.10.1'
 fails = []
 
 def check(cond, msg):
@@ -436,6 +436,42 @@ async def main():
                 ratio = (max(a, d) + .05) / (min(a, d) + .05)
                 check(ratio >= 4.5, f'{scheme}: heatmap level {n} number contrast {ratio:.2f}:1')
             await c3.close()
+
+        # --- [v1.10.1] Midnight rollover: an app left open must switch to the new day without interaction
+        c4 = await b.new_context(viewport={'width': 390, 'height': 844}, service_workers='block')
+        p4 = await c4.new_page()
+        await p4.clock.install(time='2026-12-15T23:57:00')
+        await p4.goto(BASE + '#today', wait_until='networkidle')
+        await p4.evaluate("""() => { const s = JSON.parse(localStorage.getItem('e2b.v2')); const p = s.profiles[s.active];
+          p.log['2026-12-15'] = {b:['blueberries'],s1:[],l:['salmon'],s2:[],d:['broccoli']}; localStorage.setItem('e2b.v2', JSON.stringify(s)); }""")
+        await p4.reload(wait_until='networkidle')
+        view = "document.querySelector('.view').innerText"
+        check('almon' in await p4.evaluate(view), 'rollover: before midnight the logged salmon is shown')
+        await p4.clock.run_for(6 * 60 * 1000)
+        check('almon' not in await p4.evaluate(view), 'rollover: after midnight the new (empty) day is shown with no interaction')
+        await c4.close()
+
+        # --- [v1.10.1] Barcode lookup: a slow older reply must not overwrite a newer one
+        c5 = await b.new_context(viewport={'width': 390, 'height': 844}, service_workers='block')
+        p5 = await c5.new_page()
+        async def off(route):
+            if '4006381333933' in route.request.url:
+                await asyncio.sleep(3)
+                await route.fulfill(status=200, content_type='application/json', body='{"status":1,"product":{"product_name":"OLDSLOW","ingredients_text":"salmon"}}')
+            else:
+                await route.fulfill(status=200, content_type='application/json', body='{"status":1,"product":{"product_name":"NEWFAST","ingredients_text":"walnuts"}}')
+        await p5.route('**/world.openfoodfacts.org/**', off)
+        await p5.goto(BASE + '#foods', wait_until='networkidle')
+        await p5.locator('.scan-btn').click()
+        box = p5.locator('#sheet input[inputmode="numeric"]').first
+        check(await box.count() > 0, 'lookup: barcode input present')
+        await box.fill('4006381333933'); await p5.locator('#sheet .toolbar .btn').first.click()
+        await p5.wait_for_timeout(2300)
+        await box.fill('5449000000996'); await p5.locator('#sheet .toolbar .btn').first.click()
+        await p5.wait_for_timeout(4500)
+        txt = await p5.evaluate("document.querySelector('#sheet').innerText")
+        check('NEWFAST' in txt and 'OLDSLOW' not in txt, 'lookup: stale slow response does not overwrite the newer result')
+        await c5.close()
 
         await b.close()
     print(f"\n{'ALL PASSED' if not fails else str(len(fails)) + ' FAILED'}")
