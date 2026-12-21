@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""e2e_v1.10.1.py — Eat2Beat Sickness v1.10.1 browser end-to-end checks.
+"""e2e_v1.11.0.py — Eat2Beat Sickness v1.11.0 browser end-to-end checks.
 
 Run:  python3 -m http.server 8765 &   (from the repo root)
-      python3 tests/e2e_v1.10.1.py [base_url]
+      python3 tests/e2e_v1.11.0.py [base_url]
 Needs: pip install playwright && playwright install chromium
 Open Food Facts is mocked with page.route, so no real network calls are made.
 """
@@ -10,7 +10,7 @@ import asyncio, json, sys
 from playwright.async_api import async_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765/'
-VERSION = '1.10.1'
+VERSION = '1.11.0'
 fails = []
 
 def check(cond, msg):
@@ -472,6 +472,21 @@ async def main():
         txt = await p5.evaluate("document.querySelector('#sheet').innerText")
         check('NEWFAST' in txt and 'OLDSLOW' not in txt, 'lookup: stale slow response does not overwrite the newer result')
         await c5.close()
+
+        # --- [v1.11.0] Progress ring: decorative, shows % / check; no horizontal overflow at 320px
+        for w in (320, 390):
+            c6 = await b.new_context(viewport={'width': w, 'height': 700}, service_workers='block')
+            p6 = await c6.new_page()
+            await p6.goto(BASE + '#today', wait_until='networkidle')
+            check(await p6.locator('.score .ring[aria-hidden="true"] .ring-text').text_content() == '0%', f'ring: 0% on an empty day ({w}px)')
+            ov = await p6.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+            check(ov <= 0, f'no horizontal overflow on Today at {w}px')
+            await p6.evaluate("""() => { const s = JSON.parse(localStorage.getItem('e2b.v2')); const p = s.profiles[s.active];
+              const d = new Date(); const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+              p.log[k] = {b:['blueberries'],s1:['walnuts'],l:['salmon'],s2:['dark-chocolate'],d:['broccoli']}; localStorage.setItem('e2b.v2', JSON.stringify(s)); }""")
+            await p6.reload(wait_until='networkidle')
+            check(await p6.locator('.score .ring-text').text_content() == '✓', f'ring: check mark on a complete day ({w}px)')
+            await c6.close()
 
         await b.close()
     print(f"\n{'ALL PASSED' if not fails else str(len(fails)) + ' FAILED'}")

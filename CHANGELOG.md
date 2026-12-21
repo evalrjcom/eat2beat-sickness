@@ -1,5 +1,15 @@
 # Changelog — Eat2Beat Sickness
 
+## v1.11.0 — 2026-12-21
+UI/UX polish release. No data or setting changes.
+
+### Changed
+- **Daily progress ring** beside the three 5×5×5 meters: one glance shows how close the day is (✓ when complete, with a small pop animation).
+- **Tighter header** (smaller title and padding) so more of the day fits on screen.
+- **Active-tab pill** on the tab bar; press feedback on buttons, chips and tabs; stronger visible keyboard focus ring.
+- Meal cards with food in them get a subtle brand-coloured border.
+- Reduced-motion users still get no animation (existing rule covers the new ones).
+
 ## v1.10.1 — 2026-12-16
 Audit release: runtime and network robustness. No new settings.
 

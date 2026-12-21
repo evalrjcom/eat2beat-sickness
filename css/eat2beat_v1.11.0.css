@@ -1,4 +1,4 @@
-/* eat2beat_v1.10.1.css — Eat2Beat Sickness styles (v1.10.1). Mobile-first, light/dark, print. */
+/* eat2beat_v1.11.0.css — Eat2Beat Sickness styles (v1.11.0). Mobile-first, light/dark, print. */
 :root {
   --bg: #f5f7f4; --card: #ffffff; --ink: #18221c; --muted: #5d6b63; --line: #e2e8e3;
   --brand: #1f7a4d; --brand-ink: #ffffff; --brand-soft: #e3f3ea;
@@ -41,7 +41,7 @@ button { cursor: pointer; }
 /* ---------- Top bar ---------- */
 .topbar {
   position: sticky; top: 0; z-index: 10;
-  padding: calc(var(--safe-t) + 10px) 16px 10px;
+  padding: calc(var(--safe-t) + 6px) 16px 6px;
   background: var(--bg); /* [v1.1.0] fallback for browsers without color-mix() (iOS < 16.2) */
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px);
@@ -51,7 +51,7 @@ button { cursor: pointer; }
 .profile-btn { min-width: 40px; min-height: 40px; border-radius: 50%; border: 2px solid var(--brand); background: var(--brand-soft); color: var(--brand); font-weight: 800; }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; color: var(--brand); }
 .brand small { color: var(--muted); font-weight: 500; font-size: .75rem; }
-.view-title { font-size: 1.5rem; margin: 4px 0 0; }
+.view-title { font-size: 1.3rem; margin: 2px 0 0; letter-spacing: -.01em; } /* [v1.11.0] tighter header: more room for content */
 
 main { outline: none; }
 .view { max-width: 640px; margin: 0 auto; padding: 12px 14px 24px; display: flex; flex-direction: column; gap: 12px; }
@@ -197,6 +197,11 @@ button.card:active { transform: scale(.99); }
 .tabbar a b { font-weight: inherit; } /* [v1.2.0] translatable label */
 .tabbar a.active { color: var(--brand); }
 .tabbar a.active span { filter: none; opacity: 1; }
+/* [v1.11.0] Active-tab pill, press feedback */
+.tabbar a { position: relative; transition: color .15s, transform .12s; -webkit-tap-highlight-color: transparent; }
+.tabbar a:active { transform: scale(.94); }
+.tabbar a.active::before { content: ''; position: absolute; top: 6px; width: 44px; height: 28px; border-radius: 14px; background: var(--brand-soft); z-index: -1; }
+.tabbar a { isolation: isolate; }
 
 /* ---------- Bottom sheet ---------- */
 .sheet {
@@ -360,3 +365,23 @@ body:has(dialog[open]) { overflow: hidden; }
 .stepper { display: flex; align-items: center; gap: .6rem; }
 .stepper strong { min-width: 1.5rem; text-align: center; }
 .card.summary p { margin: .35rem 0; }
+
+/* [v1.11.0] UI/UX polish: progress ring, press feedback, calmer first-run, compact scan row */
+.score-body { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
+.score-meters { flex: 1; min-width: 0; }
+.score-meters .meter { margin: 6px 0; }
+.ring { flex: none; width: 84px; height: 84px; }
+.ring-svg { display: block; }
+.ring-track { stroke: var(--line); }
+.ring-fill { stroke: var(--brand); transition: stroke-dasharray .5s cubic-bezier(.2,.8,.2,1); }
+.ring-text { font-size: 19px; font-weight: 800; fill: var(--ink); }
+.score.complete .ring-fill { stroke: var(--brand); }
+.score.complete .ring { animation: ring-pop .6s cubic-bezier(.2,.9,.3,1.4); }
+@keyframes ring-pop { 0% { transform: scale(.85); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
+.btn:active, .chip-btn:active, .icon-btn:active, .date-label:active { transform: scale(.97); }
+.btn, .chip-btn, .icon-btn, .date-label { transition: transform .12s ease, background-color .15s; -webkit-tap-highlight-color: transparent; }
+.card.meal { transition: border-color .2s, box-shadow .2s; }
+.card.meal.has { border-color: color-mix(in srgb, var(--brand) 45%, var(--line)); }
+:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; border-radius: 8px; }
+.scan-btn { min-height: 44px; }
+@media (max-width: 360px) { .score-body { flex-direction: column; align-items: stretch; } .ring { align-self: center; } }
