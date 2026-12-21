@@ -1,5 +1,5 @@
 /*!
- * eat2beat_v1.10.1.js — Eat2Beat Sickness UI (v1.10.1)
+ * eat2beat_v1.11.0.js — Eat2Beat Sickness UI (v1.11.0)
  * Vanilla JS, no dependencies. All DOM is built with createElement/textContent
  * (no innerHTML), so the strict CSP in index.html holds.
  *
@@ -13,11 +13,11 @@
 (function () {
   'use strict';
 
-  const VERSION = '1.10.1';
+  const VERSION = '1.11.0';
   const STORE_KEY = 'e2b.v2';          // [v1.2.0] household store (schema 2)
   const LEGACY_KEY = 'e2b.state';      // v1.x single-user state, migrated on first run
-  const DATA_FILES = { foods: 'data/foods_v1.10.1.json', recipes: 'data/recipes_v1.10.1.json' };
-  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.10.1.json'; };
+  const DATA_FILES = { foods: 'data/foods_v1.11.0.json', recipes: 'data/recipes_v1.11.0.json' };
+  const localeFile = function (l) { return 'data/i18n_' + l + '_v1.11.0.json'; };
   const OFF_API = 'https://world.openfoodfacts.org/api/v2/product/';
   const I18N = window.E2B_I18N;
   const t = I18N.t;
@@ -239,6 +239,20 @@
     return h('div', { class: 'meter ' + (cls || ''), role: 'img', 'aria-label': label + ': ' + v + ' / ' + max },
       h('div', { class: 'meter-top' }, h('span', { class: 'meter-label' }, label), h('strong', null, v + '/' + max)),
       h('div', { class: 'segs' }, segs));
+  }
+  // [v1.11.0] Progress ring for the day's 5x5x5 (decorative: the three meters beside it carry the accessible values).
+  function ring(frac, text) {
+    const NS = 'http://www.w3.org/2000/svg', R = 34, CIRC = 2 * Math.PI * R;
+    const mk = function (tag, attrs) { const e = document.createElementNS(NS, tag); Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); }); return e; };
+    const svg = mk('svg', { viewBox: '0 0 80 80', width: '84', height: '84', 'aria-hidden': 'true', focusable: 'false', class: 'ring-svg' });
+    svg.appendChild(mk('circle', { cx: '40', cy: '40', r: String(R), class: 'ring-track', fill: 'none', 'stroke-width': '8' }));
+    const f = Math.max(0, Math.min(1, frac));
+    svg.appendChild(mk('circle', { cx: '40', cy: '40', r: String(R), class: 'ring-fill', fill: 'none', 'stroke-width': '8', 'stroke-linecap': 'round',
+      'stroke-dasharray': (CIRC * f).toFixed(1) + ' ' + CIRC.toFixed(1), transform: 'rotate(-90 40 40)' }));
+    const label = mk('text', { x: '40', y: '46', 'text-anchor': 'middle', class: 'ring-text' });
+    label.textContent = text;
+    svg.appendChild(label);
+    return h('div', { class: 'ring', 'aria-hidden': 'true' }, svg);
   }
   function bar(value, max, color, label) {
     const pct = max ? Math.round(Math.min(1, value / max) * 100) : 0;
@@ -912,9 +926,14 @@
       h('div', { class: 'score-head' },
         h('h2', null, sc.complete ? '🎉 ' + t('complete555') : t('your555')),
         str ? h('span', { class: 'badge streak' }, '🔥 ' + t('streakDays', { n: str })) : null),
-      meter(t('foods'), sc.foods, 5, 'm-foods'),
-      meter(t('defenseSystems'), sc.systemCount, 5, 'm-sys'),
-      meter(t('mealsSnacks'), sc.occasions, need, 'm-occ'),
+      // [v1.11.0] Ring + meters side by side: one glance shows how close the whole day is to 5x5x5.
+      h('div', { class: 'score-body' },
+        ring((Math.min(sc.foods, 5) + Math.min(sc.systemCount, 5) + Math.min(sc.occasions, need)) / (10 + need),
+          sc.complete ? '✓' : Math.round(100 * (Math.min(sc.foods, 5) + Math.min(sc.systemCount, 5) + Math.min(sc.occasions, need)) / (10 + need)) + '%'),
+        h('div', { class: 'score-meters' },
+          meter(t('foods'), sc.foods, 5, 'm-foods'),
+          meter(t('defenseSystems'), sc.systemCount, 5, 'm-sys'),
+          meter(t('mealsSnacks'), sc.occasions, need, 'm-occ'))),
       h('div', { class: 'chips' }, D.SYSTEM_ORDER.map(function (s) {
         return h('button', { class: 'chip-btn', type: 'button', onclick: function () { openSystem(s); } }, sysChip(s, { short: true, off: !sc.systems.has(s) }));
       })));
